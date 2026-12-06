@@ -126,19 +126,3 @@ docker exec -e PGPASSWORD=app_reservas_123 postgres-reservas psql -U app_reserva
 ```
 
 ---
-
-## 5. Checklist Completo de Conformidade com o Enunciado
-
-| Requisito | Status | Onde está implementado / documentado |
-| :--- | :---: | :--- |
-| **1. Aplicação com 4 funcionalidades** (agenda do dia, criar, cancelar, ocupação mensal), sem ORM e conectada apenas como `app_reservas` | OK | [backend/conexao.py](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/backend/conexao.py), [backend/repositorio.py](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/backend/repositorio.py), [backend/main.py](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/backend/main.py) e `frontend/src/` |
-| **2. Modelagem (≥ 5 tabelas, DER conceitual/lógico, 3FN, constraints, `ON DELETE`, `ENUM`/`DOMAIN`)** | OK | [sql/01_schema.sql](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/sql/01_schema.sql) (6 tabelas) e [docs/modelagem.md](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/docs/modelagem.md) |
-| **3. Prevenção de sobreposição (`btree_gist` + `tstzrange` + `sem_conflito`)** | OK | [sql/01_schema.sql](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/sql/01_schema.sql) (`EXCLUDE USING gist (sala_id WITH =, periodo WITH &&) WHERE (status = 'ATIVA')`) |
-| **4. 2 Triggers (auditoria em `log_reserva` + regra de negócio)** | OK | [sql/02_triggers.sql](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/sql/02_triggers.sql) (`trg_validar_reserva` e `trg_auditoria_reserva` com `SESSION_USER`) |
-| **5. Functions (`criar_reserva`, `cancelar_reserva`, `taxa_ocupacao`) com `SECURITY DEFINER`, `SET search_path` e `RAISE EXCEPTION`** | OK | [sql/03_functions.sql](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/sql/03_functions.sql) |
-| **6. Views (`v_agenda_dia`, `v_reservas_usuario`) + 1 `MATERIALIZED VIEW` (`mv_ocupacao_mensal`)** | OK | [sql/04_views.sql](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/sql/04_views.sql) (inclui `UNIQUE INDEX` e views auxiliares `v_salas` / `v_usuarios`) |
-| **7. Carga de dados realista com ≥ 10.000 reservas (`generate_series` + `random()`)** | OK | [sql/06_seed.sql](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/sql/06_seed.sql) (**12.503 reservas** sem colisões) |
-| **8. 5 Consultas Analíticas (`JOIN`, `GROUP BY`/`HAVING`, subconsulta, `CTE`, `RANK() OVER`)** | OK | [sql/07_consultas_e_indices.sql](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/sql/07_consultas_e_indices.sql) |
-| **9. 2 Índices estratégicos + comparativo `EXPLAIN (ANALYZE, BUFFERS)` antes/depois** | OK | [sql/07_consultas_e_indices.sql](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/sql/07_consultas_e_indices.sql) e [docs/desempenho.md](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/docs/desempenho.md) |
-| **10. Concorrência em 2 sessões `psql` + Segurança com role `app_reservas`** | OK | [docs/concorrencia.md](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/docs/concorrencia.md) e [sql/05_roles.sql](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/sql/05_roles.sql) |
-| **11. Preparação para avaliação oral individual da dupla** | OK | [docs/guia_defesa_oral.md](file:///C:/Users/Artur/cdia/2026.2/BD/sistema-reservas/docs/guia_defesa_oral.md) |
