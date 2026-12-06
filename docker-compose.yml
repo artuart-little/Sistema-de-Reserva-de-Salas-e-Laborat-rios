@@ -1,0 +1,44 @@
+# =============================================================================
+# Ambiente Docker — Sistema de Reserva de Salas e Laboratórios (PostgreSQL 16)
+# =============================================================================
+# Subir ambiente:         docker compose up -d
+# Reiniciar do zero:      docker compose down -v && docker compose up -d
+# Acessar psql (admin):   docker exec -it postgres-reservas psql -U postgres -d sistema_reservas
+# =============================================================================
+
+services:
+  db:
+    image: postgres:16
+    container_name: postgres-reservas
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sistema_reservas
+      # Define o fuso horário padrão do container e do cliente psql interno
+      # para manter coerência com TIMESTAMPTZ e tstzrange em horário de Brasília.
+      TZ: America/Sao_Paulo
+      PGTZ: America/Sao_Paulo
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata_reservas:/var/lib/postgresql/data
+      # Scripts executados automaticamente pelo PostgreSQL na primeira criação
+      # do volume, em ordem alfabética (01 até 06).
+      - ./sql/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./sql/02_triggers.sql:/docker-entrypoint-initdb.d/02_triggers.sql:ro
+      - ./sql/03_functions.sql:/docker-entrypoint-initdb.d/03_functions.sql:ro
+      - ./sql/04_views.sql:/docker-entrypoint-initdb.d/04_views.sql:ro
+      - ./sql/05_roles.sql:/docker-entrypoint-initdb.d/05_roles.sql:ro
+      - ./sql/06_seed.sql:/docker-entrypoint-initdb.d/06_seed.sql:ro
+      # Nota: 07_consultas_e_indices.sql NÃO é montado em initdb de propósito.
+      # Ele é executado sob demanda para comparar EXPLAIN (ANALYZE, BUFFERS)
+      # antes e depois da criação dos 2 índices estratégicos.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sistema_reservas"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata_reservas:

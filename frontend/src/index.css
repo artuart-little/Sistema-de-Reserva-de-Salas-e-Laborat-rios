@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 40 20% 97%;
+    --foreground: 30 12% 10%;
+    --surface: 40 16% 94%;
+    --card: 0 0% 100%;
+    --card-foreground: 30 12% 10%;
+    --muted: 40 14% 93%;
+    --muted-foreground: 30 6% 42%;
+    --border: 36 14% 87%;
+    --input: 36 14% 83%;
+    --ring: 42 92% 50%;
+    --primary: 42 95% 54%;
+    --primary-foreground: 30 45% 9%;
+    --secondary: 40 14% 92%;
+    --secondary-foreground: 30 12% 10%;
+    --destructive: 4 74% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 58% 34%;
+    --info: 217 91% 48%;
+    --sala: 218 72% 52%;
+    --lab: 152 52% 38%;
+    --aud: 18 78% 50%;
+    --reuniao: 268 62% 54%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 30 6% 6%;
+    --foreground: 40 20% 94%;
+    --surface: 30 6% 8%;
+    --card: 30 5% 9.5%;
+    --card-foreground: 40 20% 94%;
+    --muted: 30 5% 13%;
+    --muted-foreground: 35 7% 60%;
+    --border: 30 5% 17%;
+    --input: 30 5% 21%;
+    --ring: 42 92% 58%;
+    --primary: 42 93% 58%;
+    --primary-foreground: 30 50% 8%;
+    --secondary: 30 5% 14%;
+    --secondary-foreground: 40 20% 94%;
+    --destructive: 4 72% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 50% 50%;
+    --info: 213 94% 68%;
+    --sala: 218 68% 64%;
+    --lab: 152 46% 50%;
+    --aud: 18 76% 60%;
+    --reuniao: 268 68% 68%;
+  }
+
+  * {
+    @apply border-border;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01";
+  }
+  ::selection {
+    @apply bg-primary/30;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  /* listras do "dia inteiro / fora do range" e do slot fantasma */
+  .stripes {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      hsl(var(--foreground) / 0.05) 0 6px,
+      transparent 6px 12px
+    );
+  }
+}
