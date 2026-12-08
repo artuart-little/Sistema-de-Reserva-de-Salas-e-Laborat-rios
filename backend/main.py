@@ -4,15 +4,14 @@ Princípios arquiteturais:
   - Sem ORM (proibido SQLAlchemy).
   - Pydantic usado EXCLUSIVAMENTE para tipagem estrutural básica (int, str):
     nenhum Field(gt=0), min_length ou validador customizado.
-  - Todas as regras de negócio (conflito de horário, capacidade, duração,
-    horário passado, motivo e permissão de cancelamento) são validadas
+  - Conecta como app_reservas: só EXECUTE nas functions e SELECT nas views.
+  - Todas as regras de negócio (conflito de horário, limite de reservas,
+    duração, turno, horário passado e permissão de cancelamento) são validadas
     integralmente no PostgreSQL.
   - Erros vindos do PostgreSQL (`psycopg.Error`) são repassados diretamente em
     JSON com status HTTP semântico (409 para conflito 23P01, 403 para 42501 e
     400 para violações de regra/check/formato).
 """
-
-from typing import Optional
 
 import psycopg
 from fastapi import FastAPI, Query, Request
@@ -44,18 +43,15 @@ app.add_middleware(
 # -----------------------------------------------------------------------------
 # Modelos Pydantic Estruturais (sem validações de regra de negócio)
 # -----------------------------------------------------------------------------
-class NovaReservaEntrada(BaseModel):
-    sala_id: int
-    usuario_id: int
-    inicio: str
-    fim: str
-    qtd_participantes: int
-    finalidade: str
+class NovoAgendamento(BaseModel):
+    id_sala: int
+    id_user: int
+    data_in: str
+    periodo: int
 
 
-class CancelamentoEntrada(BaseModel):
-    usuario_id: int
-    motivo: str
+class Cancelamento(BaseModel):
+    id_user: int
 
 
 # -----------------------------------------------------------------------------
@@ -81,7 +77,7 @@ def tratar_erro_postgresql(_request: Request, erro: psycopg.Error) -> JSONRespon
 
     # Mapeamento direto pelo SQLSTATE nativo do PostgreSQL (sem inspecionar texto)
     if codigo_sql == "23P01":
-        # exclusion_violation -> constraint sem_conflito (relançada em criar_reserva)
+        # exclusion_violation -> constraint sem_conflito (EXCLUDE USING gist em agendamento)
         status_http = 409
     elif codigo_sql == "42501":
         # insufficient_privilege -> bloqueio da role app_reservas
@@ -105,62 +101,48 @@ def tratar_erro_postgresql(_request: Request, erro: psycopg.Error) -> JSONRespon
 @app.get("/agenda")
 def obter_agenda_dia(
     data: str = Query(..., description="Data no formato YYYY-MM-DD"),
-    sala_id: Optional[int] = Query(default=None, description="ID opcional da sala"),
+    id_sala: int | None = None,
 ) -> list[dict]:
-    """Funcionalidade 1: lista a agenda de uma sala (ou de todas) em um dia via v_agenda_dia."""
-    return repositorio.listar_agenda_dia(data_reserva=data, sala_id=sala_id)
+    """Funcionalidade 1: VIEW v_agenda_dia."""
+    return repositorio.listar_agenda_dia(dia=data, id_sala=id_sala)
 
 
-@app.post("/reservas", status_code=201)
-def criar_nova_reserva(dados: NovaReservaEntrada) -> dict:
-    """Funcionalidade 2: cria reserva chamando a função criar_reserva(...) no PostgreSQL."""
-    return repositorio.criar_reserva(
-        sala_id=dados.sala_id,
-        usuario_id=dados.usuario_id,
-        inicio=dados.inicio,
-        fim=dados.fim,
-        qtd_participantes=dados.qtd_participantes,
-        finalidade=dados.finalidade,
-    )
+@app.post("/agendamentos", status_code=201)
+def criar_agendamento(dados: NovoAgendamento) -> dict:
+    """Funcionalidade 2: FUNCTION create_agendamento."""
+    return repositorio.criar_agendamento(dados.id_sala, dados.id_user, dados.data_in, dados.periodo)
 
 
-@app.patch("/reservas/{reserva_id}/cancelar")
-def cancelar_reserva_existente(
-    reserva_id: int,
-    dados: CancelamentoEntrada,
-) -> dict:
-    """Funcionalidade 3: cancela reserva chamando cancelar_reserva(...) no PostgreSQL."""
-    return repositorio.cancelar_reserva(
-        reserva_id=reserva_id,
-        usuario_id=dados.usuario_id,
-        motivo=dados.motivo,
-    )
+@app.patch("/agendamentos/{id_agendamento}/cancelar")
+def cancelar_agendamento(id_agendamento: int, dados: Cancelamento) -> dict:
+    """Funcionalidade 3: FUNCTION cancel_agendamento."""
+    return repositorio.cancelar_agendamento(id_agendamento, dados.id_user)
 
 
 @app.get("/relatorios/ocupacao-mensal")
 def obter_relatorio_ocupacao_mensal(
-    mes: str = Query(..., description="Mês de referência (YYYY-MM ou YYYY-MM-DD)"),
+    mes: str = Query(..., description="Mês de referência (YYYY-MM)"),
 ) -> list[dict]:
-    """Funcionalidade 4: retorna ocupação mensal por sala via mv_ocupacao_mensal."""
-    return repositorio.listar_ocupacao_mensal(mes_referencia=mes)
+    """Funcionalidade 4: MATERIALIZED VIEW mv_ocupacao_mensal."""
+    return repositorio.listar_ocupacao_mensal(mes)
 
 
 # -----------------------------------------------------------------------------
-# 3 Endpoints Auxiliares Somente Leitura para UI/Dropdowns (apenas sobre VIEWs)
+# Endpoints Auxiliares da Interface
 # -----------------------------------------------------------------------------
 @app.get("/salas")
 def obter_salas() -> list[dict]:
-    """Lista salas para selects via v_salas."""
+    """FUNCTION view_all_sala."""
     return repositorio.listar_salas()
 
 
 @app.get("/usuarios")
 def obter_usuarios() -> list[dict]:
-    """Lista usuários (sem e-mail) para selects via v_usuarios."""
+    """FUNCTION view_all_user."""
     return repositorio.listar_usuarios()
 
 
-@app.get("/usuarios/{usuario_id}/reservas")
-def obter_reservas_do_usuario(usuario_id: int) -> list[dict]:
-    """Lista as 50 reservas mais recentes de um usuário via v_reservas_usuario."""
-    return repositorio.listar_reservas_usuario(usuario_id=usuario_id)
+@app.get("/usuarios/{id_user}/agendamentos")
+def obter_agendamentos_do_usuario(id_user: int) -> list[dict]:
+    """VIEW v_reservas_usuario."""
+    return repositorio.listar_reservas_usuario(id_user)

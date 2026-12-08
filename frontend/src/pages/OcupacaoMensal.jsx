@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { campoCls } from "@/components/ui/input"
-import { tipoInfo } from "@/lib/domain"
+import { nomeSala, tipoInfo } from "@/lib/domain"
 import { useCarregar, useData, useUI } from "@/lib/store"
 
 function formatarAnoMes(data) {
@@ -46,9 +46,9 @@ export default function OcupacaoMensal() {
     const lista = Array.isArray(data) ? data : []
     return lista.map((item) => ({
       ...item,
-      total_reservas: Number(item.total_reservas) || 0,
+      total_agendamentos: Number(item.total_agendamentos) || 0,
       horas_ocupadas: Number(item.horas_ocupadas) || 0,
-      taxa_ocupacao_pct: Number(item.taxa_ocupacao_pct) || 0,
+      taxa_ocupacao: Number(item.taxa_ocupacao) || 0,
     }))
   }, [data])
 
@@ -57,16 +57,16 @@ export default function OcupacaoMensal() {
     let totalHoras = 0
     let somaTaxas = 0
     for (const item of linhas) {
-      totalReservas += item.total_reservas
+      totalReservas += item.total_agendamentos
       totalHoras += item.horas_ocupadas
-      somaTaxas += item.taxa_ocupacao_pct
+      somaTaxas += item.taxa_ocupacao
     }
     const mediaTaxa = linhas.length > 0 ? somaTaxas / linhas.length : 0
     return {
       totalReservas,
       totalHoras,
       mediaTaxa,
-      salasZero: linhas.filter((l) => l.taxa_ocupacao_pct === 0).length,
+      salasZero: linhas.filter((l) => l.taxa_ocupacao === 0).length,
     }
   }, [linhas])
 
@@ -124,15 +124,15 @@ export default function OcupacaoMensal() {
       >
         Relatório consolidado por sala no mês de referência <b>{mes}</b>, reutilizando a função{" "}
         <code className="rounded bg-muted px-1 py-0.5 text-xs text-foreground">taxa_ocupacao(sala, mes)</code>{" "}
-        (horas reservadas no mês / dias do mês × 14h diárias).
+        (horas reservadas no mês / dias do mês × 8h diárias).
       </Cabecalho>
 
       {/* Nota discreta exigida sobre o funcionamento da Materialized View */}
       <Aviso className="mb-5">
         Estes números são lidos da materialized view <code>mv_ocupacao_mensal</code> (snapshot analítico pré-calculado).
-        Após novas reservas ou cancelamentos, a atualização administrativa é feita no PostgreSQL via{" "}
-        <code>REFRESH MATERIALIZED VIEW CONCURRENTLY mv_ocupacao_mensal;</code> — a role restrita{" "}
-        <code>app_reservas</code> tem permissão apenas de leitura.
+        Novas reservas ou cancelamentos só aparecem depois de{" "}
+        <code>SELECT refresh_ocupacao_mensal();</code> — a role <code>app_reservas</code> não é dona da view
+        e só consegue o REFRESH por essa function.
       </Aviso>
 
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
@@ -198,7 +198,6 @@ export default function OcupacaoMensal() {
               <thead className="border-b bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3">Sala</th>
-                  <th className="px-4 py-3">Bloco</th>
                   <th className="px-4 py-3">Tipo</th>
                   <th className="px-4 py-3 text-right">Reservas</th>
                   <th className="px-4 py-3 text-right">Horas</th>
@@ -207,31 +206,27 @@ export default function OcupacaoMensal() {
               </thead>
               <tbody className="divide-y">
                 {linhas.map((item) => {
-                  const info = tipoInfo(item.tipo)
-                  const larguraBarra = Math.max(0, Math.min(100, item.taxa_ocupacao_pct))
+                  const info = tipoInfo(item.tipo_sala)
+                  const larguraBarra = Math.max(0, Math.min(100, item.taxa_ocupacao))
                   return (
                     <tr
-                      key={`${item.sala_id}-${item.mes}`}
+                      key={`${item.id_sala}-${item.mes}`}
                       className="transition-colors hover:bg-muted/40"
                     >
                       <td className="px-4 py-3">
                         <button
                           type="button"
-                          onClick={() => ui.abrirSala(item.sala_id)}
-                          className="text-left hover:underline"
+                          onClick={() => ui.abrirSala(item.id_sala)}
+                          className="text-left font-medium hover:underline"
                         >
-                          <span className="block font-medium">{item.sala_codigo}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {item.sala_nome}
-                          </span>
+                          {nomeSala(item)}
                         </button>
                       </td>
-                      <td className="px-4 py-3 text-muted-foreground">{item.bloco}</td>
                       <td className="px-4 py-3">
                         <Badge className={info.soft}>{info.label}</Badge>
                       </td>
                       <td className="px-4 py-3 text-right font-medium tabular">
-                        {item.total_reservas}
+                        {item.total_agendamentos}
                       </td>
                       <td className="px-4 py-3 text-right tabular">
                         {item.horas_ocupadas.toFixed(2)} h
@@ -245,7 +240,7 @@ export default function OcupacaoMensal() {
                             />
                           </div>
                           <span className="w-14 text-right text-xs font-semibold tabular">
-                            {item.taxa_ocupacao_pct.toFixed(2)}%
+                            {item.taxa_ocupacao.toFixed(2)}%
                           </span>
                         </div>
                       </td>

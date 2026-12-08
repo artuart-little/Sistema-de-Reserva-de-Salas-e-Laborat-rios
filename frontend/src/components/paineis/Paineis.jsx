@@ -6,16 +6,14 @@ import { ItemAgendamento } from "@/components/ItemAgendamento"
 import { Avatar } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Field } from "@/components/ui/fields"
-import { Input } from "@/components/ui/input"
 import { Sheet } from "@/components/ui/overlay"
 import { Aviso, Rodape } from "@/components/forms/comum"
 import {
-  codigoSala,
+  cargoInfo,
   comDatasReserva,
+  ehGestor,
   nomeSala,
   nomeUsuario,
-  perfilInfo,
   primeiroNome,
   statusVisualReserva,
   tipoInfo,
@@ -30,7 +28,7 @@ export function Paineis() {
   return (
     <Sheet open={!!p} onClose={ui.fecharPainel}>
       {p?.tipo === "reserva" && (
-        <PainelReserva key={`r${p.reserva.reserva_id}`} reservaInicial={p.reserva} />
+        <PainelReserva key={`r${p.reserva.id_agendamento}`} reservaInicial={p.reserva} />
       )}
       {p?.tipo === "usuario" && <PainelUsuario key={`u${p.id}`} id={p.id} />}
       {p?.tipo === "sala" && <PainelSala key={`s${p.id}`} id={p.id} />}
@@ -66,7 +64,7 @@ function Carregando() {
 }
 
 // ---------------------------------------------------------------------------
-// Painel da Reserva (Detalhes + Funcionalidade 3: cancelar_reserva)
+// Painel da Reserva (Detalhes + Funcionalidade 3: cancel_agendamento)
 // ---------------------------------------------------------------------------
 function PainelReserva({ reservaInicial }) {
   const { salaById, usuarioById, ator, notificarAlteracao } = useData()
@@ -74,12 +72,11 @@ function PainelReserva({ reservaInicial }) {
   const agora = useAgora()
 
   const [reserva, setReserva] = useState(reservaInicial)
-  const [motivo, setMotivo] = useState("")
   const [cancelando, setCancelando] = useState(false)
 
-  const sala = salaById.get(reserva.sala_id)
-  const usuario = usuarioById.get(reserva.usuario_id)
-  const infoSala = tipoInfo(reserva.sala_tipo || sala?.tipo)
+  const sala = salaById.get(reserva.id_sala)
+  const usuario = usuarioById.get(reserva.id_user)
+  const infoSala = tipoInfo(reserva.tipo_sala)
   const st = statusVisualReserva(reserva, agora)
 
   async function executarCancelamento(e) {
@@ -89,21 +86,13 @@ function PainelReserva({ reservaInicial }) {
       return
     }
 
-    // Não valida motivo vazio nem permissão em JavaScript: envia direto ao PostgreSQL
-    // para que cancelar_reserva(...) retorne o RAISE EXCEPTION em português.
+    // Não valida permissão nem status em JavaScript: envia direto ao PostgreSQL
+    // para que cancel_agendamento(...) retorne o RAISE EXCEPTION em português.
     setCancelando(true)
     try {
-      const resultado = await api.cancelarReserva(reserva.reserva_id, {
-        usuario_id: ator.id,
-        motivo: motivo,
-      })
-      setReserva((anterior) => ({
-        ...anterior,
-        status: resultado.status,
-        motivo_cancelamento: resultado.motivo_cancelamento,
-      }))
-      setMotivo("")
-      ui.toast(`Reserva #${resultado.reserva_id} (${resultado.sala_codigo}) cancelada com sucesso.`)
+      const resultado = await api.cancelarReserva(reserva.id_agendamento, { id_user: ator.id })
+      setReserva((anterior) => ({ ...anterior, status: resultado.status }))
+      ui.toast(`Reserva #${resultado.id_agendamento} (${nomeSala(reserva)}) cancelada com sucesso.`)
       notificarAlteracao()
     } catch (erro) {
       ui.toast(erro.message, "erro")
@@ -116,7 +105,7 @@ function PainelReserva({ reservaInicial }) {
     <>
       <div className="relative overflow-hidden px-5 pb-5 pt-5">
         <div className={cn("absolute inset-x-0 top-0 h-1", infoSala.line)} />
-        <p className="text-xs text-muted-foreground">Reserva #{reserva.reserva_id}</p>
+        <p className="text-xs text-muted-foreground">Reserva #{reserva.id_agendamento}</p>
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <h2 className="text-2xl font-semibold tracking-tight tabular">
             {fmtIntervalo(reserva.inicio, reserva.fim)}
@@ -133,19 +122,19 @@ function PainelReserva({ reservaInicial }) {
       <Secao titulo="Titular da reserva">
         <button
           type="button"
-          onClick={() => ui.abrirUsuario(reserva.usuario_id)}
+          onClick={() => ui.abrirUsuario(reserva.id_user)}
           className="flex w-full items-center gap-3 rounded-xl border bg-background/40 p-3 text-left hover:bg-muted"
         >
           <Avatar
-            usuario={usuario || { id: reserva.usuario_id, nome: reserva.usuario_nome }}
+            usuario={usuario || { id: reserva.id_user, nome: reserva.usuario }}
             className="size-11 text-sm"
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-semibold">
-              {reserva.usuario_nome || nomeUsuario(usuario)}
+              {reserva.usuario || nomeUsuario(usuario)}
             </span>
             <span className="block text-xs text-muted-foreground">
-              #{reserva.usuario_id} · {perfilInfo(reserva.usuario_perfil || usuario?.perfil).label}
+              #{reserva.id_user} · {cargoInfo(usuario?.cargo).label}
             </span>
           </span>
           <ChevronRight className="size-4 text-muted-foreground" />
@@ -157,21 +146,16 @@ function PainelReserva({ reservaInicial }) {
           <Linha rotulo="Sala">
             <button
               type="button"
-              onClick={() => ui.abrirSala(reserva.sala_id)}
+              onClick={() => ui.abrirSala(reserva.id_sala)}
               className="inline-flex items-center gap-1.5 hover:underline"
             >
               <span className={cn("size-2 rounded-[3px]", infoSala.dot)} />
-              {codigoSala(reserva)}
+              {nomeSala(reserva)}
             </button>
           </Linha>
-          <Linha rotulo="Bloco">{reserva.bloco || sala?.bloco || "—"}</Linha>
+          <Linha rotulo="Capacidade">{sala ? `${sala.capacidade} lugares` : "—"}</Linha>
           <Linha rotulo="Horário">{fmtIntervalo(reserva.inicio, reserva.fim)}</Linha>
           <Linha rotulo="Duração">{fmtDuracao(reserva.inicio, reserva.fim)}</Linha>
-          <Linha rotulo="Participantes">{reserva.qtd_participantes}</Linha>
-          <Linha rotulo="Finalidade">{reserva.finalidade}</Linha>
-          {reserva.motivo_cancelamento && (
-            <Linha rotulo="Motivo do cancelamento">{reserva.motivo_cancelamento}</Linha>
-          )}
         </dl>
       </Secao>
 
@@ -179,17 +163,10 @@ function PainelReserva({ reservaInicial }) {
         <form onSubmit={executarCancelamento} noValidate className="space-y-3">
           <Aviso>
             Solicitante atual: <b>{ator ? ator.nome : "nenhum"}</b> (#{ator?.id} ·{" "}
-            {perfilInfo(ator?.perfil).label}). O PostgreSQL valida titularidade/coordenador, status e motivo obrigatório.
+            {cargoInfo(ator?.cargo).label}). O PostgreSQL valida se é o dono ou ADMIN/MODERADOR, o status e se a reserva ainda não começou.
           </Aviso>
-          <Field label="Motivo do cancelamento">
-            <Input
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              placeholder="Ex.: Alteração no cronograma da aula"
-            />
-          </Field>
           <div className="-mx-5 -mb-4 pt-1">
-            <Rodape funcao="cancelar_reserva()">
+            <Rodape funcao="cancel_agendamento()">
               <Button type="submit" variant="destructive" size="sm" disabled={cancelando}>
                 <Ban /> {cancelando ? "Cancelando…" : "Cancelar reserva"}
               </Button>
@@ -212,8 +189,8 @@ function PainelUsuario({ id }) {
 
   const { data, loading, error } = useCarregar(() => api.reservasUsuario(id), [id, versao])
   const lista = comDatasReserva(data)
-  const futurasAtivas = lista.filter((r) => r.status === "ATIVA" && r.inicio > agora)
-  const infoPerfil = perfilInfo(usuario?.perfil)
+  const futurasAtivas = lista.filter((r) => r.status === "ATIVO" && r.inicio > agora)
+  const infoPerfil = cargoInfo(usuario?.cargo)
 
   return (
     <>
@@ -221,14 +198,13 @@ function PainelUsuario({ id }) {
         <Avatar
           usuario={usuario || { id, nome: `Usuário #${id}` }}
           className="size-16 text-xl"
-          ring={usuario?.perfil === "COORDENADOR" ? "on" : "off"}
+          ring={ehGestor(usuario) ? "on" : "off"}
         />
         <h2 className="mt-3 text-2xl font-semibold tracking-tight">
           {usuario ? usuario.nome : `Usuário #${id}`}
         </h2>
         <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <span>#{id}</span>
-          {usuario?.matricula && <span>· {usuario.matricula}</span>}
           <Badge className={infoPerfil.cls}>{infoPerfil.label}</Badge>
         </div>
 
@@ -248,7 +224,7 @@ function PainelUsuario({ id }) {
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => ui.novaReserva({ usuario_id: id })}>
+          <Button size="sm" onClick={() => ui.novaReserva({ id_user: id })}>
             <CalendarPlus /> Reservar para {primeiroNome(usuario)}
           </Button>
           {ator?.id !== id && (
@@ -269,7 +245,7 @@ function PainelUsuario({ id }) {
           <div className="-mx-1 space-y-0.5">
             {lista.map((r) => (
               <ItemAgendamento
-                key={r.reserva_id}
+                key={r.id_agendamento}
                 reserva={r}
                 agora={agora}
                 mostrarUsuario={false}
@@ -284,7 +260,7 @@ function PainelUsuario({ id }) {
 }
 
 // ---------------------------------------------------------------------------
-// Painel da Sala (somente leitura sobre v_salas)
+// Painel da Sala (dados de view_all_sala)
 // ---------------------------------------------------------------------------
 function PainelSala({ id }) {
   const { salaById } = useData()
@@ -294,7 +270,7 @@ function PainelSala({ id }) {
     return <p className="p-6 text-sm text-muted-foreground">Sala não encontrada.</p>
   }
 
-  const info = tipoInfo(sala.tipo)
+  const info = tipoInfo(sala.tipo_sala)
 
   return (
     <>
@@ -308,27 +284,19 @@ function PainelSala({ id }) {
           {info.sigla}
         </span>
         <h2 className="mt-3 text-2xl font-semibold tracking-tight">{nomeSala(sala)}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          #{sala.id} · {sala.bloco}
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">#{sala.id_sala}</p>
 
         <dl className="mt-4 rounded-xl border bg-background/40 px-3.5 py-1.5">
-          <Linha rotulo="Código">{sala.codigo}</Linha>
           <Linha rotulo="Tipo">{info.label}</Linha>
-          <Linha rotulo="Bloco">{sala.bloco}</Linha>
           <Linha rotulo="Capacidade máxima">{sala.capacidade} pessoas</Linha>
         </dl>
 
         <div className="mt-4">
-          <Button size="sm" onClick={() => ui.novaReserva({ sala_id: sala.id })}>
+          <Button size="sm" onClick={() => ui.novaReserva({ id_sala: sala.id_sala })}>
             <CalendarPlus /> Reservar esta sala
           </Button>
         </div>
       </div>
-
-      <Secao titulo="Recursos instalados (v_salas)">
-        <p className="text-sm leading-relaxed text-muted-foreground">{sala.recursos_resumo}</p>
-      </Secao>
     </>
   )
 }

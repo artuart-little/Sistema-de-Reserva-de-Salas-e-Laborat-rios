@@ -17,7 +17,7 @@ function ModalNovaReserva() {
       open={aberto}
       onClose={ui.fecharModal}
       title="Nova reserva"
-      description="Os dados são enviados diretamente à função criar_reserva(...) no PostgreSQL."
+      description="Os dados são enviados diretamente à função create_agendamento(...) no PostgreSQL."
     >
       {aberto && (
         <FormAgendamento prefill={ui.modal.prefill} onDone={ui.fecharModal} />

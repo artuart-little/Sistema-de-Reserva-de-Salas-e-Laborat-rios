@@ -6,7 +6,7 @@ export function Avatar({ usuario, id, className, ring }) {
     <span
       className={cn(
         "relative inline-flex size-8 shrink-0 select-none items-center justify-center rounded-full text-[12px] font-semibold",
-        corAvatar(usuario?.id ?? usuario?.usuario_id ?? id),
+        corAvatar(usuario?.id ?? usuario?.id_user ?? id),
         className
       )}
     >

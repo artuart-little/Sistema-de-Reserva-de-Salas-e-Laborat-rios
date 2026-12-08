@@ -1,16 +1,10 @@
-"""Camada de acesso ao PostgreSQL com SQL parametrizado puro (sem ORM).
+"""Acesso ao PostgreSQL com SQL puro (sem ORM), conectado como app_reservas.
 
-Regras desta camada:
-  - Nenhuma validação de regra de negócio é feita em Python.
-  - Nenhum comando acessa diretamente as 6 tabelas base (bloqueadas para app_reservas).
-  - Todas as leituras consultam VIEWs / MATERIALIZED VIEW e todas as escritas
-    chamam FUNCTIONs SECURITY DEFINER no PostgreSQL.
-  - Todas as operações usam `with obter_conexao() as conexao:` para commit/rollback
-    e fechamento limpos da conexão.
+A role app_reservas não enxerga nenhuma tabela. Aqui só aparecem:
+  - FUNCTIONs (EXECUTE): create_agendamento, cancel_agendamento, view_all_sala, view_all_user;
+  - VIEWs (SELECT) exigidas pelo enunciado: v_agenda_dia, v_reservas_usuario, mv_ocupacao_mensal.
+Nenhuma regra de negócio é validada em Python: quem valida é o banco.
 """
-
-from decimal import Decimal
-from typing import Optional
 
 try:
     from backend.conexao import obter_conexao
@@ -18,166 +12,81 @@ except ImportError:
     from conexao import obter_conexao
 
 
-def normalizar_linha(linha: dict) -> dict:
-    """Converte valores Decimal (NUMERIC do PostgreSQL) para float p/ JSON."""
-    resultado = {}
-    for chave, valor in linha.items():
-        if isinstance(valor, Decimal):
-            resultado[chave] = float(valor)
-        else:
-            resultado[chave] = valor
-    return resultado
-
-
-def normalizar_lista(linhas: list[dict]) -> list[dict]:
-    """Aplica `normalizar_linha` sobre uma lista de registros do cursor."""
-    lista_normalizada = []
-    for linha in linhas:
-        lista_normalizada.append(normalizar_linha(linha))
-    return lista_normalizada
-
-
-# -----------------------------------------------------------------------------
-# 4 Operações Principais do Enunciado
-# -----------------------------------------------------------------------------
-def listar_agenda_dia(
-    data_reserva: str,
-    sala_id: Optional[int] = None,
-) -> list[dict]:
-    """Funcionalidade 1: lista a agenda de um dia (todas as salas ou 1 sala) via v_agenda_dia."""
+def _consultar(sql: str, params: tuple = ()) -> list[dict]:
     with obter_conexao() as conexao:
-        with conexao.cursor() as cursor:
-            if sala_id is not None:
-                cursor.execute(
-                    """
-                    SELECT *
-                    FROM v_agenda_dia
-                    WHERE data_reserva = %s::DATE
-                      AND sala_id = %s
-                    ORDER BY hora_inicio, sala_codigo
-                    """,
-                    (data_reserva, sala_id),
-                )
-            else:
-                cursor.execute(
-                    """
-                    SELECT *
-                    FROM v_agenda_dia
-                    WHERE data_reserva = %s::DATE
-                    ORDER BY hora_inicio, sala_codigo
-                    """,
-                    (data_reserva,),
-                )
-            linhas = cursor.fetchall()
-    return normalizar_lista(linhas)
+        return conexao.execute(sql, params).fetchall()
 
 
-def criar_reserva(
-    sala_id: int,
-    usuario_id: int,
-    inicio: str,
-    fim: str,
-    qtd_participantes: int,
-    finalidade: str,
-) -> dict:
-    """Funcionalidade 2: cria reserva chamando a função transacional criar_reserva(...)."""
-    with obter_conexao() as conexao:
-        with conexao.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT *
-                FROM criar_reserva(
-                    %s::INT,
-                    %s::INT,
-                    %s::TIMESTAMPTZ,
-                    %s::TIMESTAMPTZ,
-                    %s::INT,
-                    %s::VARCHAR
-                )
-                """,
-                (sala_id, usuario_id, inicio, fim, qtd_participantes, finalidade),
-            )
-            linha = cursor.fetchone()
-    return normalizar_linha(linha)
+def _chamar_funcao(sql: str, params: tuple = ()):
+    """Chama uma function que devolve JSON {success, detail, data} e retorna só `data`."""
+    linha = _consultar(sql, params)[0]
+    return linha["resultado"]["data"]
 
 
-def cancelar_reserva(
-    reserva_id: int,
-    usuario_id: int,
-    motivo: str,
-) -> dict:
-    """Funcionalidade 3: cancela reserva chamando a função transacional cancelar_reserva(...)."""
-    with obter_conexao() as conexao:
-        with conexao.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT *
-                FROM cancelar_reserva(
-                    %s::INT,
-                    %s::INT,
-                    %s::VARCHAR
-                )
-                """,
-                (reserva_id, usuario_id, motivo),
-            )
-            linha = cursor.fetchone()
-    return normalizar_linha(linha)
+# Funcionalidade 1: agenda do dia (VIEW v_agenda_dia)
+def listar_agenda_dia(dia: str, id_sala: int | None = None) -> list[dict]:
+    return _consultar(
+        """
+        SELECT * FROM v_agenda_dia
+        WHERE dia = %s::DATE
+          AND (%s::INT IS NULL OR id_sala = %s::INT)
+        ORDER BY hora_inicio, id_sala
+        """,
+        (dia, id_sala, id_sala),
+    )
 
 
-def listar_ocupacao_mensal(mes_referencia: str) -> list[dict]:
-    """Funcionalidade 4: consulta o relatório mensal na materialized view mv_ocupacao_mensal.
-
-    Aceita tanto 'YYYY-MM' (vindo do <input type="month">) quanto 'YYYY-MM-DD'.
-    """
-    with obter_conexao() as conexao:
-        with conexao.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT *
-                FROM mv_ocupacao_mensal
-                WHERE mes = to_date(substring(%s FROM 1 FOR 7), 'YYYY-MM')
-                ORDER BY taxa_ocupacao_pct DESC, sala_codigo
-                """,
-                (mes_referencia,),
-            )
-            linhas = cursor.fetchall()
-    return normalizar_lista(linhas)
+# Funcionalidade 2: criar reserva (FUNCTION create_agendamento)
+def criar_agendamento(id_sala: int, id_user: int, data_in: str, periodo: int) -> dict:
+    return _chamar_funcao(
+        "SELECT create_agendamento(%s, %s, %s::TIMESTAMPTZ, %s) AS resultado",
+        (id_sala, id_user, data_in, periodo),
+    )
 
 
-# -----------------------------------------------------------------------------
-# Consultas Auxiliares Somente Leitura para UI/Dropdowns (100% sobre VIEWs)
-# -----------------------------------------------------------------------------
+# Funcionalidade 3: cancelar reserva (FUNCTION cancel_agendamento)
+def cancelar_agendamento(id_agendamento: int, id_user: int) -> dict:
+    return _chamar_funcao(
+        "SELECT cancel_agendamento(%s, %s) AS resultado",
+        (id_agendamento, id_user),
+    )
+
+
+# Funcionalidade 4: ocupação mensal (MATERIALIZED VIEW mv_ocupacao_mensal)
+def listar_ocupacao_mensal(mes: str) -> list[dict]:
+    """`mes` no formato YYYY-MM (valor do <input type="month">)."""
+    return _consultar(
+        """
+        SELECT id_sala,
+               tipo_sala,
+               mes,
+               total_agendamentos,
+               EXTRACT(EPOCH FROM horas_ocupadas)::FLOAT / 3600 AS horas_ocupadas,
+               taxa_ocupacao::FLOAT AS taxa_ocupacao
+        FROM mv_ocupacao_mensal
+        WHERE mes = to_date(%s, 'YYYY-MM')
+        ORDER BY taxa_ocupacao DESC, id_sala
+        """,
+        (mes,),
+    )
+
+
+# Auxiliares da interface (selects e histórico)
 def listar_salas() -> list[dict]:
-    """Lista salas e resumo de recursos a partir de v_salas."""
-    with obter_conexao() as conexao:
-        with conexao.cursor() as cursor:
-            cursor.execute("SELECT * FROM v_salas ORDER BY codigo")
-            linhas = cursor.fetchall()
-    return normalizar_lista(linhas)
+    return _chamar_funcao("SELECT view_all_sala() AS resultado") or []
 
 
 def listar_usuarios() -> list[dict]:
-    """Lista usuários (sem e-mail) a partir de v_usuarios."""
-    with obter_conexao() as conexao:
-        with conexao.cursor() as cursor:
-            cursor.execute("SELECT * FROM v_usuarios ORDER BY nome")
-            linhas = cursor.fetchall()
-    return normalizar_lista(linhas)
+    return _chamar_funcao("SELECT view_all_user() AS resultado") or []
 
 
-def listar_reservas_usuario(usuario_id: int) -> list[dict]:
-    """Lista as 50 reservas mais recentes de um usuário a partir de v_reservas_usuario."""
-    with obter_conexao() as conexao:
-        with conexao.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT *
-                FROM v_reservas_usuario
-                WHERE usuario_id = %s
-                ORDER BY inicio DESC
-                LIMIT 50
-                """,
-                (usuario_id,),
-            )
-            linhas = cursor.fetchall()
-    return normalizar_lista(linhas)
+def listar_reservas_usuario(id_user: int) -> list[dict]:
+    return _consultar(
+        """
+        SELECT * FROM v_reservas_usuario
+        WHERE id_user = %s
+        ORDER BY data_in DESC
+        LIMIT 50
+        """,
+        (id_user,),
+    )

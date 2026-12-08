@@ -5,6 +5,9 @@
  * Quando o banco rejeita uma operação (HTTP 400/409/403), o backend retorna
  * `{ detail, codigo_sql }` e esta função repassa `detail` diretamente como
  * exceção para ser exibida no popup Toaster.
+ *
+ * `cache: "no-store"`: o navegador nunca guarda nem reaproveita respostas;
+ * toda tela mostra o que está no banco no momento da consulta.
  */
 
 const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000"
@@ -14,6 +17,7 @@ async function requisitar(caminho, opcoes = {}) {
   try {
     resposta = await fetch(BASE + caminho, {
       headers: { "Content-Type": "application/json" },
+      cache: "no-store",
       ...opcoes,
     })
   } catch {
@@ -42,23 +46,23 @@ async function requisitar(caminho, opcoes = {}) {
 
 export const api = {
   // 4 Funcionalidades obrigatórias do enunciado
-  agendaDia(dataIso, salaId = null) {
+  agendaDia(dataIso, idSala = null) {
     const params = new URLSearchParams({ data: dataIso })
-    if (salaId !== null && salaId !== "" && salaId !== "TODAS") {
-      params.set("sala_id", String(salaId))
+    if (idSala !== null && idSala !== "" && idSala !== "TODAS") {
+      params.set("id_sala", String(idSala))
     }
     return requisitar(`/agenda?${params.toString()}`)
   },
 
   criarReserva(dados) {
-    return requisitar("/reservas", {
+    return requisitar("/agendamentos", {
       method: "POST",
       body: JSON.stringify(dados),
     })
   },
 
-  cancelarReserva(reservaId, dados) {
-    return requisitar(`/reservas/${reservaId}/cancelar`, {
+  cancelarReserva(idAgendamento, dados) {
+    return requisitar(`/agendamentos/${idAgendamento}/cancelar`, {
       method: "PATCH",
       body: JSON.stringify(dados),
     })
@@ -69,7 +73,7 @@ export const api = {
     return requisitar(`/relatorios/ocupacao-mensal?${params.toString()}`)
   },
 
-  // 3 Rotas auxiliares somente leitura (apenas sobre VIEWs da role app_reservas)
+  // Rotas auxiliares somente leitura (functions view_all_* e v_reservas_usuario)
   salas() {
     return requisitar("/salas")
   },
@@ -78,7 +82,7 @@ export const api = {
     return requisitar("/usuarios")
   },
 
-  reservasUsuario(usuarioId) {
-    return requisitar(`/usuarios/${usuarioId}/reservas`)
+  reservasUsuario(idUser) {
+    return requisitar(`/usuarios/${idUser}/agendamentos`)
   },
 }

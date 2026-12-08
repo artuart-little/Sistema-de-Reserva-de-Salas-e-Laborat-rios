@@ -1,0 +1,56 @@
+services:
+  db:
+    image: postgres:16
+    container_name: postgres-reservas
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sistema_reservas
+      TZ: America/Sao_Paulo
+      PGTZ: America/Sao_Paulo
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata_reservas:/var/lib/postgresql/data
+      # 1. Tabelas
+      - ./sql/schemas/usuarios.sql:/docker-entrypoint-initdb.d/01_usuarios.sql:ro
+      - ./sql/schemas/salas.sql:/docker-entrypoint-initdb.d/02_salas.sql:ro
+      - ./sql/schemas/agendamentos.sql:/docker-entrypoint-initdb.d/03_agendamentos.sql:ro
+      # 2. Views
+      - ./sql/views/views.sql:/docker-entrypoint-initdb.d/04_views.sql:ro
+      # 3. Functions
+      - ./sql/functions/permissoes_globais/tem_permissao.sql:/docker-entrypoint-initdb.d/05_tem_permissao.sql:ro
+      - ./sql/functions/usuario/create_user.sql:/docker-entrypoint-initdb.d/06_create_user.sql:ro
+      - ./sql/functions/usuario/update_user.sql:/docker-entrypoint-initdb.d/07_update_user.sql:ro
+      - ./sql/functions/usuario/delete_user.sql:/docker-entrypoint-initdb.d/08_delete_user.sql:ro
+      - ./sql/functions/usuario/view_all_user.sql:/docker-entrypoint-initdb.d/09_view_all_user.sql:ro
+      - ./sql/functions/recurso/create_recurso.sql:/docker-entrypoint-initdb.d/10_create_recurso.sql:ro
+      - ./sql/functions/recurso/update_recurso.sql:/docker-entrypoint-initdb.d/11_update_recurso.sql:ro
+      - ./sql/functions/recurso/delete_recurso.sql:/docker-entrypoint-initdb.d/12_delete_recurso.sql:ro
+      - ./sql/functions/recurso/view_recursos.sql:/docker-entrypoint-initdb.d/13_view_recursos.sql:ro
+      - ./sql/functions/sala/create_sala.sql:/docker-entrypoint-initdb.d/14_create_sala.sql:ro
+      - ./sql/functions/sala/update_sala.sql:/docker-entrypoint-initdb.d/15_update_sala.sql:ro
+      - ./sql/functions/sala/delete_sala.sql:/docker-entrypoint-initdb.d/16_delete_sala.sql:ro
+      - ./sql/functions/sala/view_all_sala.sql:/docker-entrypoint-initdb.d/17_view_all_sala.sql:ro
+      - ./sql/functions/agendamento/check_agendamento.sql:/docker-entrypoint-initdb.d/18_check_agendamento.sql:ro
+      - ./sql/functions/agendamento/create_agendamento.sql:/docker-entrypoint-initdb.d/19_create_agendamento.sql:ro
+      - ./sql/functions/agendamento/cancel_agendamento.sql:/docker-entrypoint-initdb.d/20_cancel_agendamento.sql:ro
+      - ./sql/functions/agendamento/view_agendamento.sql:/docker-entrypoint-initdb.d/21_view_agendamento.sql:ro
+      - ./sql/functions/agendamento/taxa_ocupacao.sql:/docker-entrypoint-initdb.d/22_taxa_ocupacao.sql:ro
+      # 4. Triggers
+      - ./sql/triggers/trg_valida_agendamento.sql:/docker-entrypoint-initdb.d/23_trg_valida_agendamento.sql:ro
+      - ./sql/triggers/trg_auditoria_agendamento.sql:/docker-entrypoint-initdb.d/24_trg_auditoria_agendamento.sql:ro
+      # 5. Materialized view (usa taxa_ocupacao, por isso vem depois das functions)
+      - ./sql/views/mv_ocupacao_mensal.sql:/docker-entrypoint-initdb.d/25_mv_ocupacao_mensal.sql:ro
+      # 6. Role da aplicação
+      - ./sql/seguranca/roles.sql:/docker-entrypoint-initdb.d/26_roles.sql:ro
+      # 7. Dados de demonstração
+      - ./sql/seed/seed.sql:/docker-entrypoint-initdb.d/27_seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sistema_reservas"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata_reservas:

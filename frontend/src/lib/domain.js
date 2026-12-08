@@ -1,14 +1,14 @@
 /**
  * Constantes visuais e helpers de formatação alinhados ao schema PostgreSQL:
- *   - ENUM tipo_sala: SALA_AULA, LABORATORIO, AUDITORIO, SALA_REUNIAO
- *   - ENUM perfil_usuario: PROFESSOR, COORDENADOR, TECNICO, ALUNO
- *   - ENUM status_reserva: ATIVA, CANCELADA, CONCLUIDA
+ *   - ENUM role_sala: SALA, LABORATORIO, AUDITORIO
+ *   - ENUM role_user (cargo): ADMIN, VIEW, MODERADOR, PROFESSOR
+ *   - ENUM status_agendamento: ATIVO, CANCELADO
  */
 
-export const TIPOS_SALA = ["SALA_AULA", "LABORATORIO", "AUDITORIO", "SALA_REUNIAO"]
+export const TIPOS_SALA = ["SALA", "LABORATORIO", "AUDITORIO"]
 
 export const TIPO = {
-  SALA_AULA: {
+  SALA: {
     label: "Sala de Aula",
     plural: "Salas de Aula",
     sigla: "SA",
@@ -38,54 +38,38 @@ export const TIPO = {
     bar: "bg-aud/20 border-aud/50 hover:bg-aud/30",
     line: "bg-aud",
   },
-  SALA_REUNIAO: {
-    label: "Sala de Reunião",
-    plural: "Salas de Reunião",
-    sigla: "SR",
-    dot: "bg-reuniao",
-    text: "text-reuniao",
-    soft: "bg-reuniao/15 text-reuniao",
-    bar: "bg-reuniao/20 border-reuniao/50 hover:bg-reuniao/30",
-    line: "bg-reuniao",
-  },
 }
 
 export function tipoInfo(tipo) {
   if (tipo && TIPO[tipo]) {
     return TIPO[tipo]
   }
-  return TIPO.SALA_AULA
+  return TIPO.SALA
 }
 
-export const PERFIS_USUARIO = ["PROFESSOR", "COORDENADOR", "TECNICO", "ALUNO"]
+export const CARGOS = ["ADMIN", "MODERADOR", "PROFESSOR", "VIEW"]
 
-export const PERFIL_INFO = {
+export const CARGO_INFO = {
+  ADMIN: { label: "Admin", cls: "bg-success/15 text-success" },
+  MODERADOR: { label: "Moderador", cls: "bg-aud/15 text-aud" },
   PROFESSOR: { label: "Professor", cls: "bg-sala/15 text-sala" },
-  COORDENADOR: { label: "Coordenador", cls: "bg-success/15 text-success" },
-  TECNICO: { label: "Técnico", cls: "bg-aud/15 text-aud" },
-  ALUNO: { label: "Aluno", cls: "bg-muted text-muted-foreground" },
+  VIEW: { label: "Visitante", cls: "bg-muted text-muted-foreground" },
 }
 
-export function perfilInfo(perfil) {
-  if (perfil && PERFIL_INFO[perfil]) {
-    return PERFIL_INFO[perfil]
+export function cargoInfo(cargo) {
+  if (cargo && CARGO_INFO[cargo]) {
+    return CARGO_INFO[cargo]
   }
-  return { label: perfil || "Usuário", cls: "bg-muted text-muted-foreground" }
+  return { label: cargo || "Usuário", cls: "bg-muted text-muted-foreground" }
 }
 
-export function codigoSala(item) {
-  if (!item) return "Sala"
-  return item.sala_codigo || item.codigo || `Sala #${item.sala_id || item.id}`
-}
+/** ADMIN e MODERADOR podem cancelar agendamentos de outros (tem_permissao no banco) */
+export const ehGestor = (usuario) => usuario?.cargo === "ADMIN" || usuario?.cargo === "MODERADOR"
 
+/** "Laboratório 5" — a tabela sala não tem nome, só tipo e id */
 export function nomeSala(item) {
   if (!item) return "Sala"
-  const codigo = item.sala_codigo || item.codigo
-  const nome = item.sala_nome || item.nome
-  if (codigo && nome) {
-    return `${codigo} · ${nome}`
-  }
-  return codigo || nome || `Sala #${item.sala_id || item.id}`
+  return `${tipoInfo(item.tipo_sala).label} ${item.id_sala}`
 }
 
 const AVATAR = [
@@ -106,7 +90,7 @@ export function corAvatar(id) {
 
 export function nomeUsuario(usuario) {
   if (!usuario) return "Usuário"
-  return usuario.usuario_nome || usuario.nome || `Usuário #${usuario.usuario_id || usuario.id || "?"}`
+  return usuario.usuario || usuario.nome || `Usuário #${usuario.id_user || usuario.id || "?"}`
 }
 
 export function primeiroNome(usuario) {
@@ -129,30 +113,28 @@ export function iniciais(usuario) {
 
 /** Classificação visual combinando status do PostgreSQL e horário exato atual */
 export function statusVisualReserva(reserva, agora = new Date()) {
-  if (!reserva) {
-    return { key: "ATIVA", label: "Ativa", cls: "bg-primary/15 text-primary" }
+  if (reserva?.status === "CANCELADO") {
+    return { key: "CANCELADO", label: "Cancelado", cls: "bg-destructive/15 text-destructive" }
   }
-  if (reserva.status === "CANCELADA") {
-    return { key: "CANCELADA", label: "Cancelada", cls: "bg-destructive/15 text-destructive" }
+  if (reserva?.fim && reserva.fim <= agora) {
+    return { key: "PASSADO", label: "Encerrado", cls: "bg-muted text-muted-foreground" }
   }
-  if (reserva.status === "CONCLUIDA") {
-    return { key: "CONCLUIDA", label: "Concluída", cls: "bg-muted text-muted-foreground" }
-  }
-  if (reserva.fim && reserva.fim <= agora) {
-    return { key: "PASSADA", label: "Encerrada", cls: "bg-muted text-muted-foreground" }
-  }
-  if (reserva.inicio && reserva.fim && reserva.inicio <= agora && reserva.fim > agora) {
+  if (reserva?.inicio && reserva.inicio <= agora) {
     return { key: "AGORA", label: "Em andamento", cls: "bg-success/15 text-success" }
   }
-  return { key: "ATIVA", label: "Ativa", cls: "bg-primary/15 text-primary" }
+  return { key: "ATIVO", label: "Ativo", cls: "bg-primary/15 text-primary" }
 }
 
-/** Converte campos ISO vindos da API em objetos Date (`inicio` e `fim`) */
+/**
+ * Cria `inicio` e `fim` (Date) a partir do que a API devolve:
+ *   - v_reservas_usuario: data_in / data_out (timestamptz);
+ *   - v_agenda_dia: dia + hora_inicio / hora_fim.
+ */
 export function comDatasReserva(lista) {
   const itens = Array.isArray(lista) ? lista : []
   return itens.map((item) => ({
     ...item,
-    inicio: new Date(item.inicio),
-    fim: new Date(item.fim),
+    inicio: new Date(item.data_in ?? `${item.dia}T${item.hora_inicio}`),
+    fim: new Date(item.data_out ?? `${item.dia}T${item.hora_fim}`),
   }))
 }

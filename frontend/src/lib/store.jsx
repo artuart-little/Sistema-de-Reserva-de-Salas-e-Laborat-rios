@@ -4,27 +4,10 @@ import { TIPOS_SALA } from "@/lib/domain"
 
 const DataCtx = createContext(null)
 
-function lerLocal(chave, padrao) {
-  try {
-    const valor = localStorage.getItem(chave)
-    if (valor === null) return padrao
-    return JSON.parse(valor)
-  } catch {
-    return padrao
-  }
-}
-
-function gravarLocal(chave, valor) {
-  try {
-    localStorage.setItem(chave, JSON.stringify(valor))
-  } catch {
-    /* modo privado */
-  }
-}
-
 /**
- * Carrega apenas os catálogos leves (`v_salas` e `v_usuarios`)
- * para popular dropdowns e mantém um contador `versao` para que cada página
+ * Carrega os catálogos de salas e usuários (functions view_all_sala e view_all_user)
+ * para popular dropdowns. Nada é gravado no navegador (sem localStorage/cache):
+ * ao recarregar a página tudo é buscado de novo no banco. Mantém um contador `versao` e mantém um contador `versao` para que cada página
  * consulte sob demanda apenas o recorte filtrado no PostgreSQL (dia/mês/usuário).
  */
 export function DataProvider({ children }) {
@@ -32,7 +15,7 @@ export function DataProvider({ children }) {
   const [usuariosBrutos, setUsuariosBrutos] = useState([])
   const [status, setStatus] = useState({ loading: true, error: null, carregado: false })
   const [versao, setVersao] = useState(0)
-  const [atorId, setAtorIdState] = useState(() => lerLocal("ator_reservas", 1))
+  const [atorId, setAtorId] = useState(null)
 
   const recarregarCatalogo = useCallback(async () => {
     setStatus((anterior) => ({ ...anterior, loading: true }))
@@ -51,25 +34,20 @@ export function DataProvider({ children }) {
     recarregarCatalogo()
   }, [recarregarCatalogo])
 
-  const setAtorId = useCallback((id) => {
-    setAtorIdState(id)
-    gravarLocal("ator_reservas", id)
-  }, [])
-
   const notificarAlteracao = useCallback(() => {
     setVersao((v) => v + 1)
   }, [])
 
   const derivado = useMemo(() => {
     const salas = [...salasBrutas].sort((a, b) => {
-      const ordemTipo = TIPOS_SALA.indexOf(a.tipo) - TIPOS_SALA.indexOf(b.tipo)
+      const ordemTipo = TIPOS_SALA.indexOf(a.tipo_sala) - TIPOS_SALA.indexOf(b.tipo_sala)
       if (ordemTipo !== 0) return ordemTipo
-      return a.codigo.localeCompare(b.codigo, "pt-BR")
+      return a.id_sala - b.id_sala
     })
     const usuarios = [...usuariosBrutos].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
     return {
       salas,
-      salaById: new Map(salas.map((s) => [s.id, s])),
+      salaById: new Map(salas.map((s) => [s.id_sala, s])),
       usuarios,
       usuarioById: new Map(usuarios.map((u) => [u.id, u])),
     }

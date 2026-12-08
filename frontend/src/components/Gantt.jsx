@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ChevronDown, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { TIPO, TIPOS_SALA, statusVisualReserva, tipoInfo } from "@/lib/domain"
+import { TIPO, TIPOS_SALA, nomeSala, statusVisualReserva, tipoInfo } from "@/lib/domain"
 import {
   HORA_MS,
   fmtDiaCurto,
@@ -19,7 +19,7 @@ const HORA_MIN = 64
 /**
  * Grade horária diária das salas alimentada por `v_agenda_dia`.
  * Clicar em uma barra abre os detalhes/cancelamento; clicar em um espaço livre
- * abre o formulário `criar_reserva` pré-preenchido com sala, data e horário.
+ * abre o formulário `create_agendamento` pré-preenchido com sala, data e horário.
  */
 export function Gantt({
   dia,
@@ -38,12 +38,12 @@ export function Gantt({
 
   const visiveis = useMemo(() => {
     if (mostrarCanceladas) return reservas
-    return reservas.filter((r) => r.status !== "CANCELADA")
+    return reservas.filter((r) => r.status !== "CANCELADO")
   }, [reservas, mostrarCanceladas])
 
-  // Faixa institucional 08:00–22:00 (14h úteis)
+  // Turnos do banco: 08:00–12:10 e 14:00–18:10
   const h0 = 8
-  const h1 = 22
+  const h1 = 19
   const span = h1 - h0
   const horas = Array.from({ length: span }, (_, i) => h0 + i)
   const pct = (h) => ((h - h0) / span) * 100
@@ -58,12 +58,12 @@ export function Gantt({
       label: TIPO[tipo].plural,
       dot: TIPO[tipo].dot,
       linhas: salas
-        .filter((s) => s.tipo === tipo)
+        .filter((s) => s.tipo_sala === tipo)
         .map((s) => ({
-          key: `s${s.id}`,
-          id: s.id,
+          key: `s${s.id_sala}`,
+          id: s.id_sala,
           sala: s,
-          reservas: visiveis.filter((r) => r.sala_id === s.id),
+          reservas: visiveis.filter((r) => r.id_sala === s.id_sala),
         })),
     })).filter((g) => g.linhas.length > 0)
   }, [salas, visiveis])
@@ -114,7 +114,7 @@ export function Gantt({
               className="sticky left-0 z-10 flex shrink-0 items-center border-r bg-card px-4 font-medium"
               style={{ width: COL_ESQ }}
             >
-              Sala (08h–22h)
+              Sala (08h–19h)
             </div>
             <div className="relative flex flex-1">
               {horas.map((h) => (
@@ -173,7 +173,7 @@ export function Gantt({
                       const a0 = new Date(ini.getTime() + h * HORA_MS)
                       const a1 = new Date(a0.getTime() + HORA_MS)
                       const ocupadas = g.linhas.filter((l) =>
-                        l.reservas.some((r) => r.status !== "CANCELADA" && r.inicio < a1 && r.fim > a0)
+                        l.reservas.some((r) => r.status !== "CANCELADO" && r.inicio < a1 && r.fim > a0)
                       ).length
                       const total = g.linhas.length
                       return (
@@ -232,7 +232,7 @@ export function Gantt({
 function LinhaSala({ linha, ini, h0, h1, pct, agora, gradeBg, linhaAgora, onSelect, onCriar, onAbrirSala }) {
   const [fantasma, setFantasma] = useState(null)
   const span = h1 - h0
-  const infoSala = tipoInfo(linha.sala.tipo)
+  const infoSala = tipoInfo(linha.sala.tipo_sala)
 
   function slotDoMouse(e) {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -259,9 +259,9 @@ function LinhaSala({ linha, ini, h0, h1, pct, agora, gradeBg, linhaAgora, onSele
           {infoSala.sigla}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium leading-tight">{linha.sala.codigo}</span>
+          <span className="block truncate text-[13px] font-medium leading-tight">{nomeSala(linha.sala)}</span>
           <span className="block truncate text-[11px] text-muted-foreground leading-tight">
-            {linha.sala.capacidade} lug. · {linha.sala.bloco}
+            {linha.sala.capacidade} lugares
           </span>
         </span>
         {linha.reservas.length > 0 && (
@@ -284,7 +284,7 @@ function LinhaSala({ linha, ini, h0, h1, pct, agora, gradeBg, linhaAgora, onSele
         onClick={(e) => {
           if (e.target !== e.currentTarget) return
           const s = slotDoMouse(e)
-          onCriar({ sala_id: linha.id, inicio: s.inicio })
+          onCriar({ id_sala: linha.id, inicio: s.inicio })
         }}
       >
         {fantasma != null && (
@@ -305,20 +305,20 @@ function LinhaSala({ linha, ini, h0, h1, pct, agora, gradeBg, linhaAgora, onSele
           const e = Math.min(h1, horasDesde(r.fim, ini))
           if (e <= s) return null
           const st = statusVisualReserva(r, agora)
-          const info = tipoInfo(r.sala_tipo || linha.sala.tipo)
-          const cancelada = r.status === "CANCELADA"
+          const info = tipoInfo(r.tipo_sala)
+          const cancelada = r.status === "CANCELADO"
           return (
             <button
-              key={r.reserva_id}
+              key={r.id_agendamento}
               type="button"
               onClick={() => onSelect(r)}
-              title={`${r.hora_inicio}–${r.hora_fim} · ${r.usuario_nome} · ${r.finalidade}`}
+              title={`${r.hora_inicio}–${r.hora_fim} · ${r.usuario}`}
               className={cn(
                 "absolute inset-y-[6px] z-[1] flex min-w-0 flex-col justify-center overflow-hidden rounded-md border px-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 cancelada
                   ? "border-destructive/40 bg-destructive/10 text-destructive opacity-70"
                   : info.bar,
-                r.status === "CONCLUIDA" && "opacity-60 hover:opacity-90",
+                st.key === "PASSADO" && "opacity-60 hover:opacity-90",
                 st.key === "AGORA" && "ring-1 ring-foreground/40"
               )}
               style={{ left: `${pct(s)}%`, width: `${pct(e) - pct(s)}%` }}
@@ -335,7 +335,7 @@ function LinhaSala({ linha, ini, h0, h1, pct, agora, gradeBg, linhaAgora, onSele
                 {fmtIntervalo(r.inicio, r.fim)}
               </span>
               <span className="truncate text-[11px] leading-tight text-muted-foreground">
-                {r.usuario_nome} · {fmtDuracao(r.inicio, r.fim)}
+                {r.usuario} · {fmtDuracao(r.inicio, r.fim)}
               </span>
             </button>
           )

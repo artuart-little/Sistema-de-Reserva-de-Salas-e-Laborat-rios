@@ -14,7 +14,7 @@ import {
   Sun,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { nomeUsuario, perfilInfo, primeiroNome } from "@/lib/domain"
+import { cargoInfo, ehGestor, nomeUsuario, primeiroNome } from "@/lib/domain"
 import { useData, useUI } from "@/lib/store"
 import { Avatar } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -30,11 +30,6 @@ function useTema() {
   const [escuro, setEscuro] = useState(() => document.documentElement.classList.contains("dark"))
   useEffect(() => {
     document.documentElement.classList.toggle("dark", escuro)
-    try {
-      localStorage.setItem("tema", escuro ? "escuro" : "claro")
-    } catch {
-      /* ignore */
-    }
   }, [escuro])
   return [escuro, () => setEscuro((anterior) => !anterior)]
 }
@@ -91,7 +86,7 @@ export function Sidebar() {
           >
             <Avatar
               usuario={ator}
-              ring={ator.perfil === "COORDENADOR" ? "on" : "off"}
+              ring={ehGestor(ator) ? "on" : "off"}
               className="size-10 text-[13px]"
             />
           </button>
@@ -181,12 +176,11 @@ export function Topbar() {
   )
 }
 
-/** Seletor de demonstração: define qual `usuario_id` (de v_usuarios) está operando */
+/** Seletor de demonstração: define qual `id_user` (de view_all_user) está operando */
 function SeletorAtor() {
   const { usuarios, ator, setAtorId } = useData()
   if (!ator) return null
 
-  const ehCoordenador = ator.perfil === "COORDENADOR"
 
   return (
     <Menu
@@ -205,7 +199,7 @@ function SeletorAtor() {
           <span
             className={cn(
               "size-2 rounded-full",
-              ehCoordenador ? "bg-success" : "bg-muted-foreground/60"
+              ehGestor(ator) ? "bg-success" : "bg-muted-foreground/60"
             )}
           />
           <ChevronDown className="size-4 text-muted-foreground" />
@@ -214,11 +208,11 @@ function SeletorAtor() {
       className="w-80"
     >
       <p className="px-2.5 pb-1.5 pt-1 text-xs text-muted-foreground">
-        Usuário ativo nos testes (lido de <code>v_usuarios</code>). Coordenadores podem cancelar reservas de terceiros.
+        Usuário ativo nos testes (lido de <code>view_all_user()</code>). ADMIN e MODERADOR podem cancelar reservas de terceiros.
       </p>
       <div className="scrollbar-thin max-h-80 overflow-y-auto">
         {usuarios.map((u) => {
-          const infoPerfil = perfilInfo(u.perfil)
+          const infoPerfil = cargoInfo(u.cargo)
           return (
             <MenuItem key={u.id} onClick={() => setAtorId(u.id)}>
               <Avatar usuario={u} className="size-7 text-[11px]" />

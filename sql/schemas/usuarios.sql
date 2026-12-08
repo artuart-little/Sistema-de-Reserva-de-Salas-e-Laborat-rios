@@ -1,0 +1,44 @@
+-- ENUNS
+CREATE TYPE role_user AS ENUM ('ADMIN', 'VIEW', 'MODERADOR', 'PROFESSOR');
+
+-- TABELAS
+CREATE TABLE cargo (
+    id_cargo INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name role_user NOT NULL UNIQUE DEFAULT 'VIEW',
+
+    create_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    update_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Cargos fixos do sistema: ADMIN = 1, VIEW = 2, MODERADOR = 3, PROFESSOR = 4
+INSERT INTO cargo (name) VALUES ('ADMIN'), ('VIEW'), ('MODERADOR'), ('PROFESSOR');
+
+CREATE TABLE usuario (
+    id_user INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_cargo INT NOT NULL,
+
+    create_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    update_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT fk_id_cargo FOREIGN KEY (id_cargo) REFERENCES cargo(id_cargo)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE
+);
+
+CREATE TABLE perfil (
+    id_user INT,
+
+    first_name VARCHAR(20) NOT NULL,
+    surname VARCHAR(100) NOT NULL,
+
+    hash_senha VARCHAR(100) NOT NULL,
+    email VARCHAR(200) NOT NULL UNIQUE,
+
+    create_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    update_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT pk_id_user PRIMARY KEY (id_user),
+    CONSTRAINT fk_id_user FOREIGN KEY (id_user) REFERENCES usuario(id_user)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+);

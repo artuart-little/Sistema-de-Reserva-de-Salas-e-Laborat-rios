@@ -26,8 +26,9 @@ import { Cabecalho, EstadoCarregando, EstadoErro } from "@/components/Layout"
 import {
   TIPO,
   TIPOS_SALA,
+  cargoInfo,
   comDatasReserva,
-  perfilInfo,
+  nomeSala,
   primeiroNome,
 } from "@/lib/domain"
 import { deYmd, fmtDiaCurto, inicioDoDia, mesmoDia, saudacao, somaDias, ymd } from "@/lib/format"
@@ -70,7 +71,7 @@ export default function Agenda() {
     atualizarParam("sala", novaSala === "TODAS" ? null : novaSala)
   }
 
-  // Funcionalidade 1: consulta GET /agenda?data=YYYY-MM-DD[&sala_id=...] -> VIEW v_agenda_dia
+  // Funcionalidade 1: consulta GET /agenda?data=YYYY-MM-DD[&id_sala=...] -> VIEW v_agenda_dia
   const {
     data: agendaBruta,
     loading: carregandoAgenda,
@@ -82,11 +83,11 @@ export default function Agenda() {
   const salasVisiveis = useMemo(() => {
     if (salaFiltro === "TODAS") return salas
     const idAlvo = Number(salaFiltro)
-    return salas.filter((s) => s.id === idAlvo)
+    return salas.filter((s) => s.id_sala === idAlvo)
   }, [salas, salaFiltro])
 
-  const ativasNoDia = reservasDoDia.filter((r) => r.status !== "CANCELADA").length
-  const canceladasNoDia = reservasDoDia.filter((r) => r.status === "CANCELADA").length
+  const ativasNoDia = reservasDoDia.filter((r) => r.status === "ATIVO").length
+  const canceladasNoDia = reservasDoDia.filter((r) => r.status === "CANCELADO").length
 
   if (!carregado) {
     return loading ? <EstadoCarregando /> : <EstadoErro msg={error} onRetry={refresh} />
@@ -121,7 +122,7 @@ export default function Agenda() {
                 <p className="mt-0.5 text-xs text-muted-foreground tabular">
                   {carregandoAgenda
                     ? "Consultando v_agenda_dia…"
-                    : `${ativasNoDia} ativa(s)/concluída(s) · ${canceladasNoDia} cancelada(s)`}
+                    : `${ativasNoDia} ativa(s) · ${canceladasNoDia} cancelada(s)`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -133,8 +134,8 @@ export default function Agenda() {
                     <SelectContent>
                       <SelectItem value="TODAS">Todas as salas ({salas.length})</SelectItem>
                       {salas.map((s) => (
-                        <SelectItem key={s.id} value={String(s.id)}>
-                          {s.codigo} — {s.nome}
+                        <SelectItem key={s.id_sala} value={String(s.id_sala)}>
+                          {nomeSala(s)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -182,7 +183,7 @@ export default function Agenda() {
               <CardTitle>Reservas do dia ({reservasDoDia.length})</CardTitle>
               <CardDescription>
                 Retorno direto de <code>GET /agenda?data={dataIso}</code>
-                {salaFiltro !== "TODAS" ? `&sala_id=${salaFiltro}` : ""} (<code>v_agenda_dia</code>)
+                {salaFiltro !== "TODAS" ? `&id_sala=${salaFiltro}` : ""} (<code>v_agenda_dia</code>)
               </CardDescription>
             </CardHeader>
             <div className="px-2.5 pb-3">
@@ -193,7 +194,7 @@ export default function Agenda() {
               ) : (
                 reservasDoDia.map((r) => (
                   <ItemAgendamento
-                    key={r.reserva_id}
+                    key={r.id_agendamento}
                     reserva={r}
                     agora={agora}
                     onClick={() => ui.abrirReserva(r)}
@@ -274,9 +275,9 @@ function SuaAgenda({ ator, agora, versao }) {
 
   const todas = comDatasReserva(data)
   // Comparação pelo horário exato (inicio > agora), alinhada ao banco (NOW())
-  const futurasAtivas = todas.filter((r) => r.status === "ATIVA" && r.inicio > agora)
+  const futurasAtivas = todas.filter((r) => r.status === "ATIVO" && r.inicio > agora)
   const recentes = todas.slice(0, 6)
-  const infoPerfil = perfilInfo(ator.perfil)
+  const infoPerfil = cargoInfo(ator.cargo)
 
   return (
     <Card>
@@ -307,7 +308,7 @@ function SuaAgenda({ ator, agora, versao }) {
           )}
           {recentes.map((r) => (
             <ItemAgendamento
-              key={r.reserva_id}
+              key={r.id_agendamento}
               reserva={r}
               agora={agora}
               mostrarUsuario={false}
@@ -320,7 +321,7 @@ function SuaAgenda({ ator, agora, versao }) {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => ui.novaReserva({ usuario_id: ator.id })}
+            onClick={() => ui.novaReserva({ id_user: ator.id })}
           >
             <CalendarPlus /> Reservar
           </Button>
