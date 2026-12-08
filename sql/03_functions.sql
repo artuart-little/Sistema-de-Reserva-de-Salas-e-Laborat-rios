@@ -1,13 +1,13 @@
 -- =============================================================================
--- 03_functions.sql — Funções de Negócio (SECURITY DEFINER + search_path)
+-- 03_functions.sql — Funções de Negócio (SECURITY DEFINER + Retorno Escalar)
 -- Sistema de Reserva de Salas e Laboratórios (PostgreSQL 16)
 -- =============================================================================
--- Todas as funções utilizam SECURITY DEFINER com SET search_path = public, pg_temp
+-- Todas as funções utilizam SECURITY DEFINER com SET search_path = public
 -- para que a role restrita app_reservas opere sem acesso direto às tabelas base.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- 1. criar_reserva(...)
+-- 1. criar_reserva(...) -> retorna o ID (INT) da reserva criada
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION criar_reserva(
     p_sala_id INT,
@@ -17,22 +17,10 @@ CREATE OR REPLACE FUNCTION criar_reserva(
     p_qtd_participantes INT,
     p_finalidade VARCHAR
 )
-RETURNS TABLE (
-    reserva_id INT,
-    sala_id INT,
-    sala_codigo VARCHAR,
-    sala_nome VARCHAR,
-    usuario_id INT,
-    usuario_nome VARCHAR,
-    inicio TIMESTAMPTZ,
-    fim TIMESTAMPTZ,
-    qtd_participantes INT,
-    finalidade VARCHAR,
-    status status_reserva
-)
+RETURNS INT
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public
 AS $$
 DECLARE
     v_reserva_id INT;
@@ -76,23 +64,7 @@ BEGIN
     )
     RETURNING id INTO v_reserva_id;
 
-    RETURN QUERY
-    SELECT
-        r.id,
-        s.id,
-        s.codigo,
-        s.nome,
-        u.id,
-        u.nome,
-        lower(r.periodo),
-        upper(r.periodo),
-        r.qtd_participantes,
-        r.finalidade,
-        r.status
-    FROM reserva r
-    INNER JOIN sala s ON s.id = r.sala_id
-    INNER JOIN usuario u ON u.id = r.usuario_id
-    WHERE r.id = v_reserva_id;
+    RETURN v_reserva_id;
 
 EXCEPTION
     -- Preserva o SQLSTATE 23P01 da constraint sem_conflito para HTTP 409 Conflict.
@@ -103,31 +75,23 @@ END;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 2. cancelar_reserva(...)
+-- 2. cancelar_reserva(...) -> retorna o ID (INT) da reserva cancelada
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION cancelar_reserva(
     p_reserva_id INT,
     p_usuario_id INT,
     p_motivo VARCHAR
 )
-RETURNS TABLE (
-    reserva_id INT,
-    sala_codigo VARCHAR,
-    status status_reserva,
-    motivo_cancelamento VARCHAR,
-    atualizado_em TIMESTAMPTZ
-)
+RETURNS INT
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public
 AS $$
 DECLARE
     v_dono_id INT;
     v_status_atual status_reserva;
     v_inicio_reserva TIMESTAMPTZ;
-    v_sala_codigo VARCHAR(20);
     v_perfil_solicitante perfil_usuario;
-    v_atualizado_em TIMESTAMPTZ;
 BEGIN
     IF p_reserva_id IS NULL OR p_usuario_id IS NULL THEN
         RAISE EXCEPTION 'O identificador da reserva e o usuário solicitante são obrigatórios.';
@@ -137,10 +101,9 @@ BEGIN
         RAISE EXCEPTION 'O motivo do cancelamento é obrigatório.';
     END IF;
 
-    SELECT r.usuario_id, r.status, lower(r.periodo), s.codigo
-    INTO v_dono_id, v_status_atual, v_inicio_reserva, v_sala_codigo
+    SELECT r.usuario_id, r.status, lower(r.periodo)
+    INTO v_dono_id, v_status_atual, v_inicio_reserva
     FROM reserva r
-    INNER JOIN sala s ON s.id = r.sala_id
     WHERE r.id = p_reserva_id;
 
     IF NOT FOUND THEN
@@ -177,21 +140,14 @@ BEGIN
     SET
         status = 'CANCELADA',
         motivo_cancelamento = trim(p_motivo)
-    WHERE reserva.id = p_reserva_id
-    RETURNING reserva.atualizado_em INTO v_atualizado_em;
+    WHERE id = p_reserva_id;
 
-    RETURN QUERY
-    SELECT
-        p_reserva_id,
-        v_sala_codigo,
-        'CANCELADA'::status_reserva,
-        trim(p_motivo)::VARCHAR,
-        v_atualizado_em;
+    RETURN p_reserva_id;
 END;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 3. taxa_ocupacao(p_sala_id, p_mes)
+-- 3. taxa_ocupacao(p_sala_id, p_mes) -> retorna percentual NUMERIC(5,2)
 -- -----------------------------------------------------------------------------
 -- Fórmula simples: (horas reservadas no mês / (dias do mês * 14 horas diárias)) * 100.
 CREATE OR REPLACE FUNCTION taxa_ocupacao(
@@ -200,14 +156,13 @@ CREATE OR REPLACE FUNCTION taxa_ocupacao(
 )
 RETURNS NUMERIC(5,2)
 LANGUAGE plpgsql
-STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public
 AS $$
 DECLARE
     v_primeiro_dia DATE;
+    v_proximo_mes DATE;
     v_dias_mes INT;
-    v_periodo_mes TSTZRANGE;
     v_horas_disponiveis NUMERIC;
     v_horas_ocupadas NUMERIC;
 BEGIN
@@ -221,29 +176,21 @@ BEGIN
     END IF;
 
     v_primeiro_dia := date_trunc('month', p_mes)::DATE;
-    v_dias_mes := EXTRACT(DAY FROM (v_primeiro_dia + INTERVAL '1 month - 1 day'))::INT;
+    v_proximo_mes := (v_primeiro_dia + INTERVAL '1 month')::DATE;
+    v_dias_mes := (v_proximo_mes - v_primeiro_dia);
     v_horas_disponiveis := v_dias_mes * 14.0;
 
-    v_periodo_mes := tstzrange(
-        v_primeiro_dia::TIMESTAMP AT TIME ZONE 'America/Sao_Paulo',
-        (v_primeiro_dia + INTERVAL '1 month')::TIMESTAMP AT TIME ZONE 'America/Sao_Paulo',
-        '[)'
-    );
-
     SELECT COALESCE(
-        SUM(
-            EXTRACT(EPOCH FROM (
-                upper(r.periodo * v_periodo_mes) - lower(r.periodo * v_periodo_mes)
-            )) / 3600.0
-        ),
+        SUM(EXTRACT(EPOCH FROM (upper(r.periodo) - lower(r.periodo))) / 3600.0),
         0
     )
     INTO v_horas_ocupadas
     FROM reserva r
     WHERE r.sala_id = p_sala_id
       AND r.status IN ('ATIVA', 'CONCLUIDA')
-      AND r.periodo && v_periodo_mes;
+      AND lower(r.periodo) >= (v_primeiro_dia::TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')
+      AND lower(r.periodo) <  (v_proximo_mes::TIMESTAMP AT TIME ZONE 'America/Sao_Paulo');
 
-    RETURN ROUND((v_horas_ocupadas / v_horas_disponiveis) * 100.0, 2)::NUMERIC(5,2);
+    RETURN ROUND((v_horas_ocupadas / v_horas_disponiveis) * 100.0, 2);
 END;
 $$;

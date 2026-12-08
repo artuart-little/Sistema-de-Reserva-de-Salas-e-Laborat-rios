@@ -44,7 +44,7 @@ CREATE DOMAIN email_valido AS VARCHAR(180)
 -- 3. Tabela: usuario
 -- -----------------------------------------------------------------------------
 CREATE TABLE usuario (
-    id INT GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_usuario PRIMARY KEY,
+    id SERIAL CONSTRAINT pk_usuario PRIMARY KEY,
     nome VARCHAR(120) NOT NULL,
     email email_valido NOT NULL CONSTRAINT uq_usuario_email UNIQUE,
     matricula VARCHAR(30) NOT NULL CONSTRAINT uq_usuario_matricula UNIQUE,
@@ -56,7 +56,7 @@ CREATE TABLE usuario (
 -- 4. Tabela: sala
 -- -----------------------------------------------------------------------------
 CREATE TABLE sala (
-    id INT GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_sala PRIMARY KEY,
+    id SERIAL CONSTRAINT pk_sala PRIMARY KEY,
     codigo VARCHAR(20) NOT NULL CONSTRAINT uq_sala_codigo UNIQUE,
     nome VARCHAR(100) NOT NULL,
     bloco VARCHAR(30) NOT NULL,
@@ -68,7 +68,7 @@ CREATE TABLE sala (
 -- 5. Tabela: recurso
 -- -----------------------------------------------------------------------------
 CREATE TABLE recurso (
-    id INT GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_recurso PRIMARY KEY,
+    id SERIAL CONSTRAINT pk_recurso PRIMARY KEY,
     nome VARCHAR(80) NOT NULL CONSTRAINT uq_recurso_nome UNIQUE,
     descricao VARCHAR(200) NOT NULL
 );
@@ -99,7 +99,7 @@ CREATE TABLE sala_recurso (
 -- 7. Tabela principal transacional: reserva
 -- -----------------------------------------------------------------------------
 CREATE TABLE reserva (
-    id INT GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_reserva PRIMARY KEY,
+    id SERIAL CONSTRAINT pk_reserva PRIMARY KEY,
     sala_id INT NOT NULL,
     usuario_id INT NOT NULL,
     periodo TSTZRANGE NOT NULL,
@@ -121,14 +121,11 @@ CREATE TABLE reserva (
         REFERENCES usuario (id)
         ON DELETE RESTRICT,
 
-    -- Intervalo finito e semiaberto [inicio, fim): permite reservas encostadas
-    -- (ex.: [10:00, 12:00) e [12:00, 14:00)) sem colidir no instante 12:00.
+    -- Intervalo válido: não vazio e com horários de início e fim definidos.
     CONSTRAINT ck_reserva_periodo_valido CHECK (
         NOT isempty(periodo)
-        AND NOT lower_inf(periodo)
-        AND NOT upper_inf(periodo)
-        AND lower_inc(periodo)
-        AND NOT upper_inc(periodo)
+        AND lower(periodo) IS NOT NULL
+        AND upper(periodo) IS NOT NULL
     ),
 
     -- Exige motivo preenchido quando a reserva for cancelada.
@@ -148,7 +145,7 @@ ALTER TABLE reserva ADD CONSTRAINT sem_conflito
 -- 8. Tabela de auditoria: log_reserva
 -- -----------------------------------------------------------------------------
 CREATE TABLE log_reserva (
-    id INT GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_log_reserva PRIMARY KEY,
+    id SERIAL CONSTRAINT pk_log_reserva PRIMARY KEY,
     reserva_id INT,
     operacao VARCHAR(20) NOT NULL
         CONSTRAINT ck_log_operacao_valida CHECK (
@@ -156,8 +153,6 @@ CREATE TABLE log_reserva (
         ),
     status_anterior status_reserva,
     status_novo status_reserva NOT NULL,
-    dados_anteriores JSONB,
-    dados_novos JSONB NOT NULL,
     -- SESSION_USER preserva a role conectada (app_reservas) mesmo sob SECURITY DEFINER.
     executado_por VARCHAR(63) NOT NULL DEFAULT SESSION_USER,
     ocorrido_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),

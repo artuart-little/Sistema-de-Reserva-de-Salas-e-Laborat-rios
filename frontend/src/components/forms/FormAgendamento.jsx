@@ -171,8 +171,10 @@ export function FormAgendamento({ prefill = {}, onDone }) {
         finalidade: formulario.finalidade,
       })
 
+      const salaEscolhida = salas.find((s) => String(s.id) === formulario.sala_id)
+      const usuarioEscolhido = usuarios.find((u) => String(u.id) === formulario.usuario_id)
       ui.toast(
-        `Reserva #${criada.reserva_id} criada em ${criada.sala_codigo} para ${criada.usuario_nome}.`
+        `Reserva #${criada.reserva_id} criada${salaEscolhida ? ` em ${salaEscolhida.codigo}` : ""}${usuarioEscolhido ? ` para ${usuarioEscolhido.nome}` : ""}.`
       )
       notificarAlteracao()
       if (onDone) {

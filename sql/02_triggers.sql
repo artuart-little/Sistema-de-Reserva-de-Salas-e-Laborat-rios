@@ -77,8 +77,6 @@ BEGIN
             operacao,
             status_anterior,
             status_novo,
-            dados_anteriores,
-            dados_novos,
             executado_por
         )
         VALUES (
@@ -86,8 +84,6 @@ BEGIN
             'INSERCAO',
             NULL,
             NEW.status,
-            NULL,
-            to_jsonb(NEW),
             SESSION_USER
         );
     ELSIF TG_OP = 'UPDATE' THEN
@@ -102,8 +98,6 @@ BEGIN
             operacao,
             status_anterior,
             status_novo,
-            dados_anteriores,
-            dados_novos,
             executado_por
         )
         VALUES (
@@ -111,13 +105,11 @@ BEGIN
             v_operacao,
             OLD.status,
             NEW.status,
-            to_jsonb(OLD),
-            to_jsonb(NEW),
             SESSION_USER
         );
     END IF;
 
-    RETURN NULL;
+    RETURN NEW;
 END;
 $$;
 

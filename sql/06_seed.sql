@@ -9,7 +9,7 @@
 --      manter log_reserva enxuto.
 --   3. 12 reservas futuras de demonstração criadas via criar_reserva(...) e
 --      2 cancelamentos via cancelar_reserva(...) já com auditoria ativa.
---   4. REFRESH MATERIALIZED VIEW CONCURRENTLY mv_ocupacao_mensal + ANALYZE.
+--   4. REFRESH MATERIALIZED VIEW mv_ocupacao_mensal + ANALYZE.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -217,12 +217,10 @@ BEGIN
     -- Dia +2 e Dia +3
     PERFORM criar_reserva(6, 2, ((v_amanha + 1) + TIME '08:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 1) + TIME '10:00') AT TIME ZONE 'America/Sao_Paulo', 20, 'Revisão de Triggers e Functions');
     PERFORM criar_reserva(8, 5, ((v_amanha + 1) + TIME '14:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 1) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', 18, 'Prática de Segurança de Redes');
-    SELECT reserva_id INTO v_res_cancelar_dono
-    FROM criar_reserva(13, 1, ((v_amanha + 1) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 1) + TIME '17:30') AT TIME ZONE 'America/Sao_Paulo', 10, 'Reunião de orientação de TCC');
+    v_res_cancelar_dono := criar_reserva(13, 1, ((v_amanha + 1) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 1) + TIME '17:30') AT TIME ZONE 'America/Sao_Paulo', 10, 'Reunião de orientação de TCC');
 
     PERFORM criar_reserva(14, 6, ((v_amanha + 2) + TIME '14:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 2) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', 12, 'Banca de qualificação de projeto');
-    SELECT reserva_id INTO v_res_cancelar_coord
-    FROM criar_reserva(9, 3, ((v_amanha + 2) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 2) + TIME '18:00') AT TIME ZONE 'America/Sao_Paulo', 16, 'Montagem de circuitos digitais');
+    v_res_cancelar_coord := criar_reserva(9, 3, ((v_amanha + 2) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 2) + TIME '18:00') AT TIME ZONE 'America/Sao_Paulo', 16, 'Montagem de circuitos digitais');
 
     -- Dia +3 e Dia +4
     PERFORM criar_reserva(10, 17, ((v_amanha + 3) + TIME '09:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 3) + TIME '11:00') AT TIME ZONE 'America/Sao_Paulo', 15, 'Manutenção assistida das estações GPU');
@@ -237,5 +235,5 @@ $$;
 -- -----------------------------------------------------------------------------
 -- 6. Atualização da Materialized View e Estatísticas do Planejador
 -- -----------------------------------------------------------------------------
-REFRESH MATERIALIZED VIEW CONCURRENTLY mv_ocupacao_mensal;
+REFRESH MATERIALIZED VIEW mv_ocupacao_mensal;
 ANALYZE;

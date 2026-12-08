@@ -37,8 +37,26 @@ export function Gantt({
   const ini = inicioDoDia(dia)
 
   const visiveis = useMemo(() => {
-    if (mostrarCanceladas) return reservas
-    return reservas.filter((r) => r.status !== "CANCELADA")
+    const ocupadas = reservas.filter((r) => r.status !== "CANCELADA")
+    if (!mostrarCanceladas) return ocupadas
+
+    const resultado = [...ocupadas]
+    const canceladasRecentesPrimeiro = reservas
+      .filter((r) => r.status === "CANCELADA")
+      .sort((a, b) => b.reserva_id - a.reserva_id)
+
+    for (const canc of canceladasRecentesPrimeiro) {
+      const temSobreposicao = resultado.some(
+        (existente) =>
+          existente.sala_id === canc.sala_id &&
+          existente.inicio < canc.fim &&
+          existente.fim > canc.inicio
+      )
+      if (!temSobreposicao) {
+        resultado.push(canc)
+      }
+    }
+    return resultado
   }, [reservas, mostrarCanceladas])
 
   // Faixa institucional 08:00–22:00 (14h úteis)

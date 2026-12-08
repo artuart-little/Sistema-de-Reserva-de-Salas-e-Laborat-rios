@@ -6,7 +6,7 @@
 --     1. v_agenda_dia        — agenda diária das salas (Funcionalidade 1)
 --     2. v_reservas_usuario  — histórico e agenda futura por usuário (usando NOW())
 --     3. mv_ocupacao_mensal  — ocupação mensal por sala (Funcionalidade 4)
---        + índice único para REFRESH MATERIALIZED VIEW CONCURRENTLY
+--        atualizada manualmente via REFRESH MATERIALIZED VIEW mv_ocupacao_mensal;
 --   Auxiliares somente leitura (para selects do frontend sem liberar tabelas):
 --     4. v_salas             — lista de salas e recursos agregados
 --     5. v_usuarios          — lista de usuários (sem coluna email)
@@ -75,7 +75,7 @@ INNER JOIN usuario u ON u.id = r.usuario_id
 INNER JOIN sala s ON s.id = r.sala_id;
 
 -- -----------------------------------------------------------------------------
--- 3. Materialized View: mv_ocupacao_mensal + Índice Único
+-- 3. Materialized View: mv_ocupacao_mensal
 -- -----------------------------------------------------------------------------
 CREATE MATERIALIZED VIEW mv_ocupacao_mensal AS
 SELECT
@@ -107,12 +107,7 @@ GROUP BY
     s.tipo,
     s.capacidade,
     date_trunc('month', lower(r.periodo) AT TIME ZONE 'America/Sao_Paulo')::DATE
-ORDER BY mes DESC, s.codigo
-WITH DATA;
-
--- Índice único necessário para REFRESH MATERIALIZED VIEW CONCURRENTLY.
-CREATE UNIQUE INDEX uq_mv_ocupacao_mensal_sala_mes
-    ON mv_ocupacao_mensal (sala_id, mes);
+ORDER BY mes DESC, s.codigo;
 
 -- -----------------------------------------------------------------------------
 -- 4. Views auxiliares somente leitura para dropdowns do frontend

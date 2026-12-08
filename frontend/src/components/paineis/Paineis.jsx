@@ -99,11 +99,11 @@ function PainelReserva({ reservaInicial }) {
       })
       setReserva((anterior) => ({
         ...anterior,
-        status: resultado.status,
-        motivo_cancelamento: resultado.motivo_cancelamento,
+        status: "CANCELADA",
+        motivo_cancelamento: motivo.trim(),
       }))
       setMotivo("")
-      ui.toast(`Reserva #${resultado.reserva_id} (${resultado.sala_codigo}) cancelada com sucesso.`)
+      ui.toast(`Reserva #${resultado.reserva_id} (${codigoSala(reserva)}) cancelada com sucesso.`)
       notificarAlteracao()
     } catch (erro) {
       ui.toast(erro.message, "erro")

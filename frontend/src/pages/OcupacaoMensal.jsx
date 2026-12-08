@@ -131,7 +131,7 @@ export default function OcupacaoMensal() {
       <Aviso className="mb-5">
         Estes números são lidos da materialized view <code>mv_ocupacao_mensal</code> (snapshot analítico pré-calculado).
         Após novas reservas ou cancelamentos, a atualização administrativa é feita no PostgreSQL via{" "}
-        <code>REFRESH MATERIALIZED VIEW CONCURRENTLY mv_ocupacao_mensal;</code> — a role restrita{" "}
+        <code>REFRESH MATERIALIZED VIEW mv_ocupacao_mensal;</code> — a role restrita{" "}
         <code>app_reservas</code> tem permissão apenas de leitura.
       </Aviso>
 

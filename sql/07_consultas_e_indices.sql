@@ -6,12 +6,12 @@
 -- Ele é executado sob demanda para:
 --   Parte A) Demonstrar as 5 consultas analíticas obrigatórias (JOIN múltiplo,
 --            GROUP BY/HAVING, subconsulta, CTE e window function RANK() OVER).
---   Parte B) Comparar EXPLAIN (ANALYZE, BUFFERS) ANTES e DEPOIS da criação dos
---            2 índices B-Tree estratégicos (cobrindo padrões de acesso NÃO
---            atendidos pelo índice GiST parcial da constraint sem_conflito).
+--   Parte B) Comparar EXPLAIN ANALYZE ANTES e DEPOIS da criação dos 2 índices
+--            B-Tree estratégicos (cobrindo padrões de acesso NÃO atendidos
+--            pelo índice GiST parcial da constraint sem_conflito).
 --
 -- Execução via Docker:
---   Get-Content .\sql\07_consultas_e_indices.sql | docker exec -i postgres-reservas psql -U postgres -d sistema_reservas
+--   Get-Content -Raw -Encoding UTF8 .\sql\07_consultas_e_indices.sql | docker exec -i postgres-reservas psql -U postgres -d sistema_reservas
 -- =============================================================================
 
 \echo '========================================================================='
@@ -20,9 +20,9 @@
 
 -- -----------------------------------------------------------------------------
 -- Consulta 1 (JOIN múltiplo entre 5 tabelas)
--- Objetivo: Exibir o perfil de atendimento das salas ativas cruzando sala,
---           recursos alocados (sala_recurso + recurso), reservas efetivas
---           (ATIVA/CONCLUIDA) e perfil dos usuários solicitantes.
+-- Objetivo: Exibir o perfil de atendimento das salas cruzando sala, recursos
+--           alocados (sala_recurso + recurso), reservas efetivas e perfil
+--           dos usuários solicitantes.
 -- -----------------------------------------------------------------------------
 \echo ''
 \echo '--- [Consulta 1] JOIN multiplo: Salas, recursos e atendimentos por perfil ---'
@@ -46,111 +46,88 @@ LIMIT 15;
 
 -- -----------------------------------------------------------------------------
 -- Consulta 2 (GROUP BY + HAVING)
--- Objetivo: Identificar salas com grande volume histórico (>= 500 reservas)
---           cuja taxa de cancelamento supera 15%, apoiando ações de gestão.
+-- Objetivo: Identificar as salas que acumulam mais de 120 cancelamentos no
+--           histórico (WHERE filtra as tuplas canceladas antes do agrupamento
+--           e HAVING filtra os grupos após o COUNT).
 -- -----------------------------------------------------------------------------
 \echo ''
-\echo '--- [Consulta 2] GROUP BY + HAVING: Salas com alta demanda e taxa de cancelamento > 15% ---'
+\echo '--- [Consulta 2] GROUP BY + HAVING: Salas com mais de 120 cancelamentos ---'
 SELECT
     s.codigo AS sala_codigo,
     s.nome AS sala_nome,
     s.bloco,
-    COUNT(r.id) AS total_reservas,
-    COUNT(*) FILTER (WHERE r.status = 'CANCELADA') AS total_canceladas,
-    ROUND(
-        (COUNT(*) FILTER (WHERE r.status = 'CANCELADA')::NUMERIC / COUNT(r.id)) * 100.0,
-        2
-    ) AS taxa_cancelamento_pct
+    COUNT(r.id) AS total_cancelamentos
 FROM sala s
 INNER JOIN reserva r ON r.sala_id = s.id
+WHERE r.status = 'CANCELADA'
 GROUP BY s.id, s.codigo, s.nome, s.bloco
-HAVING COUNT(r.id) >= 500
-   AND (COUNT(*) FILTER (WHERE r.status = 'CANCELADA')::NUMERIC / COUNT(r.id)) * 100.0 > 15.0
-ORDER BY taxa_cancelamento_pct DESC, total_reservas DESC;
+HAVING COUNT(r.id) > 120
+ORDER BY total_cancelamentos DESC;
 
 -- -----------------------------------------------------------------------------
 -- Consulta 3 (Subconsulta)
--- Objetivo: Listar usuários ativos cujo volume total de horas efetivamente
---           reservadas supera a média geral de horas por usuário ativo.
+-- Objetivo: Listar os usuários cuja quantidade de reservas efetivas supera
+--           a média geral de reservas efetivas por usuário.
 -- -----------------------------------------------------------------------------
 \echo ''
-\echo '--- [Consulta 3] Subconsulta: Usuarios acima da media geral de horas reservadas ---'
+\echo '--- [Consulta 3] Subconsulta: Usuarios acima da media de reservas efetivas ---'
 SELECT
     u.id AS usuario_id,
     u.nome AS usuario_nome,
     u.perfil,
-    COUNT(r.id) AS reservas_efetivas,
-    ROUND(
-        SUM(EXTRACT(EPOCH FROM (upper(r.periodo) - lower(r.periodo))) / 3600.0),
-        2
-    ) AS total_horas
+    COUNT(r.id) AS reservas_efetivas
 FROM usuario u
 INNER JOIN reserva r ON r.usuario_id = u.id
 WHERE r.status IN ('ATIVA', 'CONCLUIDA')
 GROUP BY u.id, u.nome, u.perfil
-HAVING SUM(EXTRACT(EPOCH FROM (upper(r.periodo) - lower(r.periodo))) / 3600.0) > (
-    SELECT AVG(sub.horas_usuario)
+HAVING COUNT(r.id) > (
+    SELECT AVG(sub.total)
     FROM (
-        SELECT
-            r2.usuario_id,
-            SUM(EXTRACT(EPOCH FROM (upper(r2.periodo) - lower(r2.periodo))) / 3600.0) AS horas_usuario
+        SELECT COUNT(r2.id) AS total
         FROM reserva r2
         WHERE r2.status IN ('ATIVA', 'CONCLUIDA')
         GROUP BY r2.usuario_id
     ) AS sub
 )
-ORDER BY total_horas DESC;
+ORDER BY reservas_efetivas DESC;
 
 -- -----------------------------------------------------------------------------
 -- Consulta 4 (CTE — WITH)
--- Objetivo: Consolidar mês a mês o total de reservas, horas efetivas e taxa de
---           cancelamento por bloco e tipo de sala nos últimos 3 meses completos.
+-- Objetivo: Consolidar mês a mês o total de reservas efetivas e de horas
+--           ocupadas por bloco e tipo de sala nos últimos 3 meses completos.
 -- -----------------------------------------------------------------------------
 \echo ''
 \echo '--- [Consulta 4] CTE (WITH): Consolidado mensal por bloco e tipo de sala ---'
-WITH base_mensal AS (
+WITH reservas_recentes AS (
     SELECT
         date_trunc('month', lower(r.periodo) AT TIME ZONE 'America/Sao_Paulo')::DATE AS mes,
         s.bloco,
         s.tipo AS tipo_sala,
-        r.status,
         EXTRACT(EPOCH FROM (upper(r.periodo) - lower(r.periodo))) / 3600.0 AS duracao_horas
     FROM reserva r
     INNER JOIN sala s ON s.id = r.sala_id
-    WHERE lower(r.periodo) >= ((date_trunc('month', CURRENT_DATE) - INTERVAL '3 months')::TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')
+    WHERE r.status IN ('ATIVA', 'CONCLUIDA')
+      AND lower(r.periodo) >= ((date_trunc('month', CURRENT_DATE) - INTERVAL '3 months')::TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')
       AND lower(r.periodo) <  (date_trunc('month', CURRENT_DATE)::TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')
-),
-resumo_bloco AS (
-    SELECT
-        mes,
-        bloco,
-        tipo_sala,
-        COUNT(*) AS total_reservas,
-        COUNT(*) FILTER (WHERE status = 'CANCELADA') AS canceladas,
-        ROUND(COALESCE(SUM(duracao_horas) FILTER (WHERE status IN ('ATIVA', 'CONCLUIDA')), 0), 2) AS horas_efetivas
-    FROM base_mensal
-    GROUP BY mes, bloco, tipo_sala
 )
 SELECT
     to_char(mes, 'YYYY-MM') AS mes_ref,
     bloco,
     tipo_sala,
-    total_reservas,
-    horas_efetivas,
-    ROUND((canceladas::NUMERIC / NULLIF(total_reservas, 0)) * 100.0, 2) AS taxa_cancelamento_pct
-FROM resumo_bloco
+    COUNT(*) AS reservas_efetivas,
+    ROUND(SUM(duracao_horas), 2) AS horas_ocupadas
+FROM reservas_recentes
+GROUP BY mes, bloco, tipo_sala
 ORDER BY mes DESC, bloco, tipo_sala;
 
 -- -----------------------------------------------------------------------------
--- Consulta 5 (Window Function — RANK() OVER + SUM() OVER)
--- Objetivo: Ranquear as salas mais ocupadas dentro de cada tipo_sala e calcular
---           sua participação percentual no total de horas daquele tipo.
+-- Consulta 5 (Window Function — RANK() OVER)
+-- Objetivo: Ranquear as salas mais ocupadas dentro de cada categoria (tipo_sala).
 -- -----------------------------------------------------------------------------
 \echo ''
 \echo '--- [Consulta 5] Window Function (RANK() OVER): Ranking de ocupacao por tipo de sala ---'
 WITH horas_por_sala AS (
     SELECT
-        s.id AS sala_id,
         s.codigo AS sala_codigo,
         s.nome AS sala_nome,
         s.tipo AS tipo_sala,
@@ -174,11 +151,7 @@ SELECT
     sala_codigo,
     sala_nome,
     reservas_efetivas,
-    horas_ocupadas,
-    ROUND(
-        (horas_ocupadas / NULLIF(SUM(horas_ocupadas) OVER (PARTITION BY tipo_sala), 0)) * 100.0,
-        2
-    ) AS participacao_no_tipo_pct
+    horas_ocupadas
 FROM horas_por_sala
 ORDER BY tipo_sala, posicao_no_tipo, sala_codigo;
 
@@ -199,7 +172,7 @@ ANALYZE reserva;
 
 \echo ''
 \echo '--- [ANTES 1] Sem idx_reserva_usuario_status: historico de cancelamentos de um usuario ---'
-EXPLAIN (ANALYZE, BUFFERS)
+EXPLAIN ANALYZE
 SELECT id, sala_id, periodo, finalidade, motivo_cancelamento
 FROM reserva
 WHERE usuario_id = 5
@@ -208,7 +181,7 @@ ORDER BY lower(periodo) DESC;
 
 \echo ''
 \echo '--- [ANTES 2] Sem idx_reserva_status_inicio: reservas CONCLUIDAS em janela de 4 dias ---'
-EXPLAIN (ANALYZE, BUFFERS)
+EXPLAIN ANALYZE
 SELECT id, sala_id, usuario_id, periodo, qtd_participantes
 FROM reserva
 WHERE status = 'CONCLUIDA'
@@ -218,14 +191,12 @@ ORDER BY lower(periodo);
 
 \echo ''
 \echo '--- Criando os 2 indices B-Tree estrategicos e atualizando estatisticas ---'
--- Índice 1: acelera filtros por usuário e status (v_reservas_usuario e
--- auditoria/histórico por solicitante).
+-- Índice 1: acelera filtros por usuário e status (v_reservas_usuario e histórico).
 CREATE INDEX idx_reserva_usuario_status
     ON reserva (usuario_id, status);
 
 -- Índice 2: usa a expressão IMMUTABLE lower(periodo) combinada a status para
--- acelerar recortes temporais de reservas históricas (CONCLUIDA / CANCELADA)
--- e eliminar a etapa de Sort quando ordenado por lower(periodo).
+-- acelerar recortes temporais de reservas históricas (CONCLUIDA / CANCELADA).
 CREATE INDEX idx_reserva_status_inicio
     ON reserva (status, lower(periodo));
 
@@ -233,7 +204,7 @@ ANALYZE reserva;
 
 \echo ''
 \echo '--- [DEPOIS 1] Com idx_reserva_usuario_status: historico de cancelamentos de um usuario ---'
-EXPLAIN (ANALYZE, BUFFERS)
+EXPLAIN ANALYZE
 SELECT id, sala_id, periodo, finalidade, motivo_cancelamento
 FROM reserva
 WHERE usuario_id = 5
@@ -242,7 +213,7 @@ ORDER BY lower(periodo) DESC;
 
 \echo ''
 \echo '--- [DEPOIS 2] Com idx_reserva_status_inicio: reservas CONCLUIDAS em janela de 4 dias ---'
-EXPLAIN (ANALYZE, BUFFERS)
+EXPLAIN ANALYZE
 SELECT id, sala_id, usuario_id, periodo, qtd_participantes
 FROM reserva
 WHERE status = 'CONCLUIDA'

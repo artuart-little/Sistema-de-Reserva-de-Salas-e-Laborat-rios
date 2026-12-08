@@ -43,7 +43,7 @@ export default function Agenda() {
   const diaParam = params.get("dia")
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(diaParam || "") ? deYmd(diaParam) : diaPadrao
   const salaFiltro = params.get("sala") || "TODAS"
-  const [mostrarCanceladas, setMostrarCanceladas] = useState(true)
+  const [mostrarCanceladas, setMostrarCanceladas] = useState(false)
 
   const dataIso = ymd(dia)
 

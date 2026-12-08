@@ -44,7 +44,6 @@ def listar_agenda_dia(
     data_reserva: str,
     sala_id: Optional[int] = None,
 ) -> list[dict]:
-    """Funcionalidade 1: lista a agenda de um dia (todas as salas ou 1 sala) via v_agenda_dia."""
     with obter_conexao() as conexao:
         with conexao.cursor() as cursor:
             if sala_id is not None:
@@ -80,20 +79,18 @@ def criar_reserva(
     qtd_participantes: int,
     finalidade: str,
 ) -> dict:
-    """Funcionalidade 2: cria reserva chamando a função transacional criar_reserva(...)."""
     with obter_conexao() as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT *
-                FROM criar_reserva(
+                SELECT criar_reserva(
                     %s::INT,
                     %s::INT,
                     %s::TIMESTAMPTZ,
                     %s::TIMESTAMPTZ,
                     %s::INT,
                     %s::VARCHAR
-                )
+                ) AS reserva_id
                 """,
                 (sala_id, usuario_id, inicio, fim, qtd_participantes, finalidade),
             )
@@ -111,12 +108,11 @@ def cancelar_reserva(
         with conexao.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT *
-                FROM cancelar_reserva(
+                SELECT cancelar_reserva(
                     %s::INT,
                     %s::INT,
                     %s::VARCHAR
-                )
+                ) AS reserva_id
                 """,
                 (reserva_id, usuario_id, motivo),
             )
@@ -125,10 +121,6 @@ def cancelar_reserva(
 
 
 def listar_ocupacao_mensal(mes_referencia: str) -> list[dict]:
-    """Funcionalidade 4: consulta o relatório mensal na materialized view mv_ocupacao_mensal.
-
-    Aceita tanto 'YYYY-MM' (vindo do <input type="month">) quanto 'YYYY-MM-DD'.
-    """
     with obter_conexao() as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
