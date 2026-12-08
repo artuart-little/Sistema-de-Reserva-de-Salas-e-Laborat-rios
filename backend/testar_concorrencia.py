@@ -84,31 +84,19 @@ def gravar_no_container(caminho: str, conteudo: str) -> None:
 
 def preparar_scripts_psql(dia: str) -> None:
     sessao_a = (
-        r"\set PROMPT1 'SESSAO_A (app_reservas) => '" "\n"
-        r"\echo '=== SESSAO A (Usuario #5 | Sala #3 SALA-A201) ==='" "\n"
-        r"\echo ''" "\n"
+        r"\set PROMPT1 'SESSAO_A => '" "\n"
         r"\set ECHO queries" "\n"
         "BEGIN;\n"
         f"SELECT criar_reserva(3, 5, '{dia} 14:00:00-03', '{dia} 16:00:00-03', 20, 'Concorrencia Sessao A');\n"
         r"\set ECHO none" "\n"
-        r"\echo ''" "\n"
-        r"\echo '>>> PRONTO! Transacao ABERTA na Sessao A.'" "\n"
-        r"\echo '>>> Digite COMMIT; (bloqueia B com erro 23P01) ou ROLLBACK; (libera B):'" "\n"
     )
 
     sessao_b = (
-        r"\set PROMPT1 'SESSAO_B (app_reservas) => '" "\n"
-        r"\echo '=== SESSAO B (Usuario #6 | Sala #3 SALA-A201) ==='" "\n"
-        r"\echo '>>> ESTA JANELA FICA BLOQUEADA NO LOCK AGUARDANDO A SESSAO A!'" "\n"
-        r"\echo '>>> Va na janela SESSAO A e digite COMMIT; (ou ROLLBACK;) para destravar esta janela.'" "\n"
-        r"\echo ''" "\n"
+        r"\set PROMPT1 'SESSAO_B => '" "\n"
         r"\set ECHO queries" "\n"
-        r"\timing on" "\n"
         "BEGIN;\n"
         f"SELECT criar_reserva(3, 6, '{dia} 15:00:00-03', '{dia} 17:00:00-03', 18, 'Concorrencia Sessao B');\n"
         r"\set ECHO none" "\n"
-        r"\echo ''" "\n"
-        r"\echo '>>> Se deu erro 23P01, digite ROLLBACK; | Se criou a reserva, digite COMMIT; (\\q para sair)'" "\n"
     )
 
     gravar_no_container("/tmp/sessao_a.sql", sessao_a)
@@ -144,29 +132,39 @@ def abrir_terminal(titulo: str, arq_psqlrc: str, app_name: str) -> None:
         creationflags=subprocess.CREATE_NEW_CONSOLE,
     )
 
+def exibir_auditoria(limite: int = 8) -> None:
+    query = (
+        "SELECT id, reserva_id, operacao, status_anterior, status_novo, executado_por, "
+        "to_char(ocorrido_em, 'YYYY-MM-DD HH24:MI:SS') AS ocorrido_em "
+        f"FROM log_reserva ORDER BY id DESC LIMIT {limite};"
+    )
+    subprocess.run(
+        ["docker", "exec", CONTAINER, "psql", "-U", "postgres", "-d", DB_NAME, "-c", query]
+    )
+
 
 def main() -> None:
     verificar_container()
 
-    encerradas = encerrar_sessoes_anteriores()
-    if encerradas > 0:
-        print(f"Encerradas {encerradas} sessao(oes) pendente(s) de testes anteriores.")
+    if "--log" in sys.argv:
+        exibir_auditoria()
+        return
+
+    encerrar_sessoes_anteriores()
 
     dia = buscar_dia_livre()
     preparar_scripts_psql(dia)
 
-    print(f"Abrindo SESSAO A e SESSAO B para Sala #3 (SALA-A201) no dia {dia}...")
-    abrir_terminal("SESSAO A - app_reservas", "/tmp/sessao_a.sql", APP_A)
+    abrir_terminal("SESSAO A", "/tmp/sessao_a.sql", APP_A)
+    aguardar_sessao_a()
+    abrir_terminal("SESSAO B", "/tmp/sessao_b.sql", APP_B)
 
-    if not aguardar_sessao_a():
-        print("Aviso: a Sessao A demorou para abrir a transacao; abrindo Sessao B mesmo assim.")
+    try:
+        input("")
+    except (EOFError, KeyboardInterrupt):
+        return
 
-    abrir_terminal("SESSAO B - app_reservas", "/tmp/sessao_b.sql", APP_B)
-
-    print("Dois terminais abertos!")
-    print("  1. Clique na janela SESSAO A e digite COMMIT; (gera erro 23P01 na B) ou ROLLBACK; (libera a B).")
-    print("  2. A janela SESSAO B fica travada no lock de proposito ate voce responder na SESSAO A.")
-    print("  3. Depois finalize a SESSAO B com ROLLBACK; ou COMMIT; e feche as janelas com \\q.")
+    exibir_auditoria()
 
 
 if __name__ == "__main__":
