@@ -4,7 +4,6 @@ import { Badge } from "@/components/ui/badge"
 import { codigoSala, statusVisualReserva, tipoInfo } from "@/lib/domain"
 import { fmtDiaRelativo, fmtDuracao, fmtIntervalo } from "@/lib/format"
 
-/** Linha compacta e clicável representando uma reserva (de v_agenda_dia ou v_reservas_usuario) */
 export function ItemAgendamento({
   reserva,
   agora = new Date(),

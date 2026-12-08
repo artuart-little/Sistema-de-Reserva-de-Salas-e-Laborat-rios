@@ -1,12 +1,3 @@
-/**
- * Cliente HTTP enxuto para a API FastAPI (backend/main.py).
- *
- * Toda validação de regra de negócio acontece no PostgreSQL.
- * Quando o banco rejeita uma operação (HTTP 400/409/403), o backend retorna
- * `{ detail, codigo_sql }` e esta função repassa `detail` diretamente como
- * exceção para ser exibida no popup Toaster.
- */
-
 const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000"
 
 async function requisitar(caminho, opcoes = {}) {
@@ -41,7 +32,6 @@ async function requisitar(caminho, opcoes = {}) {
 }
 
 export const api = {
-  // 4 Funcionalidades obrigatórias do enunciado
   agendaDia(dataIso, salaId = null) {
     const params = new URLSearchParams({ data: dataIso })
     if (salaId !== null && salaId !== "" && salaId !== "TODAS") {
@@ -69,7 +59,6 @@ export const api = {
     return requisitar(`/relatorios/ocupacao-mensal?${params.toString()}`)
   },
 
-  // 3 Rotas auxiliares somente leitura (apenas sobre VIEWs da role app_reservas)
   salas() {
     return requisitar("/salas")
   },

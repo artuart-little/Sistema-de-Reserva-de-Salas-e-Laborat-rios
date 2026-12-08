@@ -19,7 +19,6 @@ export function Aviso({ tipo = "info", children, className }) {
   )
 }
 
-/** Rodapé didático exibindo qual função ou view do PostgreSQL está sendo chamada */
 export function Rodape({ funcao, children }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/30 px-5 py-3">

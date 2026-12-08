@@ -181,7 +181,6 @@ export function Topbar() {
   )
 }
 
-/** Seletor de demonstração: define qual `usuario_id` (de v_usuarios) está operando */
 function SeletorAtor() {
   const { usuarios, ator, setAtorId } = useData()
   if (!ator) return null

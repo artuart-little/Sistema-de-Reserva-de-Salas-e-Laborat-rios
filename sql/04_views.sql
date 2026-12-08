@@ -1,20 +1,4 @@
--- =============================================================================
--- 04_views.sql — Views Obrigatórias, Materialized View e Views Auxiliares
--- Sistema de Reserva de Salas e Laboratórios (PostgreSQL 16)
--- =============================================================================
---   Obrigatórias:
---     1. v_agenda_dia        — agenda diária das salas (Funcionalidade 1)
---     2. v_reservas_usuario  — histórico e agenda futura por usuário (usando NOW())
---     3. mv_ocupacao_mensal  — ocupação mensal por sala (Funcionalidade 4)
---        atualizada manualmente via REFRESH MATERIALIZED VIEW mv_ocupacao_mensal;
---   Auxiliares somente leitura (para selects do frontend sem liberar tabelas):
---     4. v_salas             — lista de salas e recursos agregados
---     5. v_usuarios          — lista de usuários (sem coluna email)
--- =============================================================================
-
--- -----------------------------------------------------------------------------
--- 1. View: v_agenda_dia
--- -----------------------------------------------------------------------------
+-- 1. v_agenda_dia
 CREATE OR REPLACE VIEW v_agenda_dia AS
 SELECT
     r.id AS reserva_id,
@@ -40,9 +24,7 @@ FROM reserva r
 INNER JOIN sala s ON s.id = r.sala_id
 INNER JOIN usuario u ON u.id = r.usuario_id;
 
--- -----------------------------------------------------------------------------
--- 2. View: v_reservas_usuario (classificação pelo horário exato NOW())
--- -----------------------------------------------------------------------------
+-- 2. v_reservas_usuario
 CREATE OR REPLACE VIEW v_reservas_usuario AS
 SELECT
     u.id AS usuario_id,
@@ -74,9 +56,7 @@ FROM reserva r
 INNER JOIN usuario u ON u.id = r.usuario_id
 INNER JOIN sala s ON s.id = r.sala_id;
 
--- -----------------------------------------------------------------------------
--- 3. Materialized View: mv_ocupacao_mensal
--- -----------------------------------------------------------------------------
+-- 3. mv_ocupacao_mensal
 CREATE MATERIALIZED VIEW mv_ocupacao_mensal AS
 SELECT
     s.id AS sala_id,
@@ -109,9 +89,7 @@ GROUP BY
     date_trunc('month', lower(r.periodo) AT TIME ZONE 'America/Sao_Paulo')::DATE
 ORDER BY mes DESC, s.codigo;
 
--- -----------------------------------------------------------------------------
--- 4. Views auxiliares somente leitura para dropdowns do frontend
--- -----------------------------------------------------------------------------
+-- 4. Views auxiliares
 CREATE OR REPLACE VIEW v_salas AS
 SELECT
     s.id,

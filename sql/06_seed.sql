@@ -1,20 +1,4 @@
--- =============================================================================
--- 06_seed.sql — Carga Realista (~12.000 Reservas sem Colisão)
--- Sistema de Reserva de Salas e Laboratórios (PostgreSQL 16)
--- =============================================================================
---   1. 25 usuários, 15 salas em 3 blocos, 10 recursos e vínculos sala_recurso.
---   2. ~12.000 reservas históricas (CONCLUIDA / CANCELADA) geradas com
---      generate_series + random() sobre slots disjuntos (zero colisões com
---      sem_conflito), pausando apenas trg_auditoria_reserva no backfill para
---      manter log_reserva enxuto.
---   3. 12 reservas futuras de demonstração criadas via criar_reserva(...) e
---      2 cancelamentos via cancelar_reserva(...) já com auditoria ativa.
---   4. REFRESH MATERIALIZED VIEW mv_ocupacao_mensal + ANALYZE.
--- =============================================================================
-
--- -----------------------------------------------------------------------------
--- 1. Usuários (25 registros: 12 professores, 4 coordenadores, 4 técnicos, 5 alunos)
--- -----------------------------------------------------------------------------
+-- 1. Usuários
 INSERT INTO usuario (nome, email, matricula, perfil) VALUES
     ('Ana Carolina Mendes',     'ana.mendes@instituicao.edu.br',      'PROF-201901', 'PROFESSOR'),
     ('Bruno Henrique Costa',    'bruno.costa@instituicao.edu.br',     'PROF-201902', 'PROFESSOR'),
@@ -42,9 +26,7 @@ INSERT INTO usuario (nome, email, matricula, perfil) VALUES
     ('Enzo Gabriel Castro',     'enzo.castro@instituicao.edu.br',     'ALU-2024004', 'ALUNO'),
     ('Helena Vitória Cardoso',  'helena.cardoso@instituicao.edu.br',  'ALU-2025005', 'ALUNO');
 
--- -----------------------------------------------------------------------------
--- 2. Salas e Laboratórios (15 registros em 3 blocos)
--- -----------------------------------------------------------------------------
+-- 2. Salas
 INSERT INTO sala (codigo, nome, bloco, tipo, capacidade) VALUES
     ('SALA-A101', 'Sala de Aula 101',                  'Bloco A', 'SALA_AULA',    45),
     ('SALA-A102', 'Sala de Aula 102',                  'Bloco A', 'SALA_AULA',    45),
@@ -62,9 +44,7 @@ INSERT INTO sala (codigo, nome, bloco, tipo, capacidade) VALUES
     ('REUN-C102', 'Sala de Bancas e Defesas',          'Bloco C', 'SALA_REUNIAO', 18),
     ('REUN-C103', 'Sala de Projetos Interdisciplin.',  'Bloco C', 'SALA_REUNIAO', 12);
 
--- -----------------------------------------------------------------------------
--- 3. Recursos (10 tipos) e Associação N:M sala_recurso
--- -----------------------------------------------------------------------------
+-- 3. Recursos
 INSERT INTO recurso (nome, descricao) VALUES
     ('Projetor 4K',            'Projetor multimídia de alta definição montado no teto'),
     ('Computador Workstation', 'Estação de trabalho Linux/Windows com 32GB RAM'),
@@ -94,9 +74,7 @@ INSERT INTO sala_recurso (sala_id, recurso_id, quantidade) VALUES
     (14, 1, 1), (14, 3, 1), (14, 9, 1), (14, 5, 1),
     (15, 3, 1), (15, 5, 1), (15, 2, 4);
 
--- -----------------------------------------------------------------------------
--- 4. Carga Histórica em Massa (~12.000 reservas sem colisão)
--- -----------------------------------------------------------------------------
+-- 4. Histórico (~12.500 reservas)
 SELECT setseed(0.42);
 
 ALTER TABLE reserva DISABLE TRIGGER trg_auditoria_reserva;
@@ -198,23 +176,19 @@ FROM slots_filtrados sf;
 
 ALTER TABLE reserva ENABLE TRIGGER trg_auditoria_reserva;
 
--- -----------------------------------------------------------------------------
--- 5. Reservas Futuras de Demonstração (com auditoria ativa)
--- -----------------------------------------------------------------------------
+-- 5. Reservas futuras
 DO $$
 DECLARE
     v_amanha DATE := (NOW() AT TIME ZONE 'America/Sao_Paulo')::DATE + 1;
     v_res_cancelar_dono INT;
     v_res_cancelar_coord INT;
 BEGIN
-    -- Dia +1: agenda movimentada pronta para exibição na tela inicial
     PERFORM criar_reserva(6, 1, (v_amanha + TIME '08:00') AT TIME ZONE 'America/Sao_Paulo', (v_amanha + TIME '10:00') AT TIME ZONE 'America/Sao_Paulo', 24, 'Aula prática de PostgreSQL e Índices');
     PERFORM criar_reserva(6, 2, (v_amanha + TIME '10:00') AT TIME ZONE 'America/Sao_Paulo', (v_amanha + TIME '12:00') AT TIME ZONE 'America/Sao_Paulo', 22, 'Laboratório de Transações e Concorrência');
     PERFORM criar_reserva(7, 3, (v_amanha + TIME '14:00') AT TIME ZONE 'America/Sao_Paulo', (v_amanha + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', 25, 'Oficina de Análise de Dados');
     PERFORM criar_reserva(1, 4, (v_amanha + TIME '08:00') AT TIME ZONE 'America/Sao_Paulo', (v_amanha + TIME '10:00') AT TIME ZONE 'America/Sao_Paulo', 38, 'Aula de Modelagem Relacional');
     PERFORM criar_reserva(11, 13, (v_amanha + TIME '19:00') AT TIME ZONE 'America/Sao_Paulo', (v_amanha + TIME '21:00') AT TIME ZONE 'America/Sao_Paulo', 120, 'Palestra de Abertura da Semana de Computação');
 
-    -- Dia +2 e Dia +3
     PERFORM criar_reserva(6, 2, ((v_amanha + 1) + TIME '08:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 1) + TIME '10:00') AT TIME ZONE 'America/Sao_Paulo', 20, 'Revisão de Triggers e Functions');
     PERFORM criar_reserva(8, 5, ((v_amanha + 1) + TIME '14:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 1) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', 18, 'Prática de Segurança de Redes');
     v_res_cancelar_dono := criar_reserva(13, 1, ((v_amanha + 1) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 1) + TIME '17:30') AT TIME ZONE 'America/Sao_Paulo', 10, 'Reunião de orientação de TCC');
@@ -222,18 +196,14 @@ BEGIN
     PERFORM criar_reserva(14, 6, ((v_amanha + 2) + TIME '14:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 2) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', 12, 'Banca de qualificação de projeto');
     v_res_cancelar_coord := criar_reserva(9, 3, ((v_amanha + 2) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 2) + TIME '18:00') AT TIME ZONE 'America/Sao_Paulo', 16, 'Montagem de circuitos digitais');
 
-    -- Dia +3 e Dia +4
     PERFORM criar_reserva(10, 17, ((v_amanha + 3) + TIME '09:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 3) + TIME '11:00') AT TIME ZONE 'America/Sao_Paulo', 15, 'Manutenção assistida das estações GPU');
     PERFORM criar_reserva(15, 21, ((v_amanha + 3) + TIME '14:00') AT TIME ZONE 'America/Sao_Paulo', ((v_amanha + 3) + TIME '16:00') AT TIME ZONE 'America/Sao_Paulo', 8,  'Grupo de estudos de Banco de Dados');
 
-    -- 2 cancelamentos de demonstração registrados em log_reserva
     PERFORM cancelar_reserva(v_res_cancelar_dono, 1, 'Reunião transferida para formato remoto');
     PERFORM cancelar_reserva(v_res_cancelar_coord, 13, 'Calibração programada dos osciloscópios do bloco B');
 END;
 $$;
 
--- -----------------------------------------------------------------------------
--- 6. Atualização da Materialized View e Estatísticas do Planejador
--- -----------------------------------------------------------------------------
+-- 6. Atualização da materialized view
 REFRESH MATERIALIZED VIEW mv_ocupacao_mensal;
 ANALYZE;

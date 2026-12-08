@@ -1,10 +1,3 @@
-/**
- * Constantes visuais e helpers de formatação alinhados ao schema PostgreSQL:
- *   - ENUM tipo_sala: SALA_AULA, LABORATORIO, AUDITORIO, SALA_REUNIAO
- *   - ENUM perfil_usuario: PROFESSOR, COORDENADOR, TECNICO, ALUNO
- *   - ENUM status_reserva: ATIVA, CANCELADA, CONCLUIDA
- */
-
 export const TIPOS_SALA = ["SALA_AULA", "LABORATORIO", "AUDITORIO", "SALA_REUNIAO"]
 
 export const TIPO = {
@@ -127,7 +120,6 @@ export function iniciais(usuario) {
   return "?"
 }
 
-/** Classificação visual combinando status do PostgreSQL e horário exato atual */
 export function statusVisualReserva(reserva, agora = new Date()) {
   if (!reserva) {
     return { key: "ATIVA", label: "Ativa", cls: "bg-primary/15 text-primary" }
@@ -147,7 +139,6 @@ export function statusVisualReserva(reserva, agora = new Date()) {
   return { key: "ATIVA", label: "Ativa", cls: "bg-primary/15 text-primary" }
 }
 
-/** Converte campos ISO vindos da API em objetos Date (`inicio` e `fim`) */
 export function comDatasReserva(lista) {
   const itens = Array.isArray(lista) ? lista : []
   return itens.map((item) => ({

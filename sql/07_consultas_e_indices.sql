@@ -1,31 +1,8 @@
--- =============================================================================
--- 07_consultas_e_indices.sql — 5 Consultas Analíticas e Benchmark de Índices
--- Sistema de Reserva de Salas e Laboratórios (PostgreSQL 16)
--- =============================================================================
--- IMPORTANTE: Este script NÃO é montado no /docker-entrypoint-initdb.d/.
--- Ele é executado sob demanda para:
---   Parte A) Demonstrar as 5 consultas analíticas obrigatórias (JOIN múltiplo,
---            GROUP BY/HAVING, subconsulta, CTE e window function RANK() OVER).
---   Parte B) Comparar EXPLAIN ANALYZE ANTES e DEPOIS da criação dos 2 índices
---            B-Tree estratégicos (cobrindo padrões de acesso NÃO atendidos
---            pelo índice GiST parcial da constraint sem_conflito).
---
--- Execução via Docker:
---   Get-Content -Raw -Encoding UTF8 .\sql\07_consultas_e_indices.sql | docker exec -i postgres-reservas psql -U postgres -d sistema_reservas
--- =============================================================================
+\echo '=== PARTE A: 5 CONSULTAS ANALITICAS ==='
 
-\echo '========================================================================='
-\echo 'PARTE A — 5 CONSULTAS ANALITICAS DOCUMENTADAS'
-\echo '========================================================================='
-
--- -----------------------------------------------------------------------------
--- Consulta 1 (JOIN múltiplo entre 5 tabelas)
--- Objetivo: Exibir o perfil de atendimento das salas cruzando sala, recursos
---           alocados (sala_recurso + recurso), reservas efetivas e perfil
---           dos usuários solicitantes.
--- -----------------------------------------------------------------------------
+-- Consulta 1 (JOIN): salas, recursos e atendimentos por perfil
 \echo ''
-\echo '--- [Consulta 1] JOIN multiplo: Salas, recursos e atendimentos por perfil ---'
+\echo '--- Consulta 1 (JOIN) ---'
 SELECT
     s.codigo AS sala_codigo,
     s.nome AS sala_nome,
@@ -44,14 +21,9 @@ GROUP BY s.codigo, s.nome, s.tipo, u.perfil
 ORDER BY s.codigo, total_reservas_efetivas DESC
 LIMIT 15;
 
--- -----------------------------------------------------------------------------
--- Consulta 2 (GROUP BY + HAVING)
--- Objetivo: Identificar as salas que acumulam mais de 120 cancelamentos no
---           histórico (WHERE filtra as tuplas canceladas antes do agrupamento
---           e HAVING filtra os grupos após o COUNT).
--- -----------------------------------------------------------------------------
+-- Consulta 2 (GROUP BY + HAVING): salas com mais de 120 cancelamentos
 \echo ''
-\echo '--- [Consulta 2] GROUP BY + HAVING: Salas com mais de 120 cancelamentos ---'
+\echo '--- Consulta 2 (GROUP BY + HAVING) ---'
 SELECT
     s.codigo AS sala_codigo,
     s.nome AS sala_nome,
@@ -64,13 +36,9 @@ GROUP BY s.id, s.codigo, s.nome, s.bloco
 HAVING COUNT(r.id) > 120
 ORDER BY total_cancelamentos DESC;
 
--- -----------------------------------------------------------------------------
--- Consulta 3 (Subconsulta)
--- Objetivo: Listar os usuários cuja quantidade de reservas efetivas supera
---           a média geral de reservas efetivas por usuário.
--- -----------------------------------------------------------------------------
+-- Consulta 3 (Subconsulta): usuários acima da média de reservas
 \echo ''
-\echo '--- [Consulta 3] Subconsulta: Usuarios acima da media de reservas efetivas ---'
+\echo '--- Consulta 3 (Subconsulta) ---'
 SELECT
     u.id AS usuario_id,
     u.nome AS usuario_nome,
@@ -91,13 +59,9 @@ HAVING COUNT(r.id) > (
 )
 ORDER BY reservas_efetivas DESC;
 
--- -----------------------------------------------------------------------------
--- Consulta 4 (CTE — WITH)
--- Objetivo: Consolidar mês a mês o total de reservas efetivas e de horas
---           ocupadas por bloco e tipo de sala nos últimos 3 meses completos.
--- -----------------------------------------------------------------------------
+-- Consulta 4 (CTE): consolidado dos últimos 3 meses por bloco e tipo
 \echo ''
-\echo '--- [Consulta 4] CTE (WITH): Consolidado mensal por bloco e tipo de sala ---'
+\echo '--- Consulta 4 (CTE) ---'
 WITH reservas_recentes AS (
     SELECT
         date_trunc('month', lower(r.periodo) AT TIME ZONE 'America/Sao_Paulo')::DATE AS mes,
@@ -120,12 +84,9 @@ FROM reservas_recentes
 GROUP BY mes, bloco, tipo_sala
 ORDER BY mes DESC, bloco, tipo_sala;
 
--- -----------------------------------------------------------------------------
--- Consulta 5 (Window Function — RANK() OVER)
--- Objetivo: Ranquear as salas mais ocupadas dentro de cada categoria (tipo_sala).
--- -----------------------------------------------------------------------------
+-- Consulta 5 (Window Function): ranking de ocupação por tipo de sala
 \echo ''
-\echo '--- [Consulta 5] Window Function (RANK() OVER): Ranking de ocupacao por tipo de sala ---'
+\echo '--- Consulta 5 (RANK OVER) ---'
 WITH horas_por_sala AS (
     SELECT
         s.codigo AS sala_codigo,
@@ -157,21 +118,14 @@ ORDER BY tipo_sala, posicao_no_tipo, sala_codigo;
 
 
 \echo ''
-\echo '========================================================================='
-\echo 'PARTE B — BENCHMARK REPRODUZIVEL DE 2 INDICES B-TREE (EXPLAIN ANALYZE)'
-\echo '========================================================================='
-\echo 'Contexto: A constraint sem_conflito cria apenas um indice GiST PARCIAL'
-\echo 'em (sala_id, periodo) WHERE (status = ATIVA). Portanto, consultas por'
-\echo 'usuario_id ou por faixas temporais de reservas historicas (CONCLUIDA /'
-\echo 'CANCELADA) nao se beneficiam daquele indice e sofrem Seq Scan.'
+\echo '=== PARTE B: INDICES E EXPLAIN ANALYZE ==='
 
--- Garante estado limpo antes da medição "ANTES"
 DROP INDEX IF EXISTS idx_reserva_usuario_status;
 DROP INDEX IF EXISTS idx_reserva_status_inicio;
 ANALYZE reserva;
 
 \echo ''
-\echo '--- [ANTES 1] Sem idx_reserva_usuario_status: historico de cancelamentos de um usuario ---'
+\echo '--- ANTES 1 (sem idx_reserva_usuario_status) ---'
 EXPLAIN ANALYZE
 SELECT id, sala_id, periodo, finalidade, motivo_cancelamento
 FROM reserva
@@ -180,7 +134,7 @@ WHERE usuario_id = 5
 ORDER BY lower(periodo) DESC;
 
 \echo ''
-\echo '--- [ANTES 2] Sem idx_reserva_status_inicio: reservas CONCLUIDAS em janela de 4 dias ---'
+\echo '--- ANTES 2 (sem idx_reserva_status_inicio) ---'
 EXPLAIN ANALYZE
 SELECT id, sala_id, usuario_id, periodo, qtd_participantes
 FROM reserva
@@ -189,21 +143,18 @@ WHERE status = 'CONCLUIDA'
   AND lower(periodo) <  ((CURRENT_DATE - INTERVAL '26 days')::TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')
 ORDER BY lower(periodo);
 
-\echo ''
-\echo '--- Criando os 2 indices B-Tree estrategicos e atualizando estatisticas ---'
--- Índice 1: acelera filtros por usuário e status (v_reservas_usuario e histórico).
+-- Índice 1: filtro por usuário e status
 CREATE INDEX idx_reserva_usuario_status
     ON reserva (usuario_id, status);
 
--- Índice 2: usa a expressão IMMUTABLE lower(periodo) combinada a status para
--- acelerar recortes temporais de reservas históricas (CONCLUIDA / CANCELADA).
+-- Índice 2: filtro por status e início do período
 CREATE INDEX idx_reserva_status_inicio
     ON reserva (status, lower(periodo));
 
 ANALYZE reserva;
 
 \echo ''
-\echo '--- [DEPOIS 1] Com idx_reserva_usuario_status: historico de cancelamentos de um usuario ---'
+\echo '--- DEPOIS 1 (com idx_reserva_usuario_status) ---'
 EXPLAIN ANALYZE
 SELECT id, sala_id, periodo, finalidade, motivo_cancelamento
 FROM reserva
@@ -212,7 +163,7 @@ WHERE usuario_id = 5
 ORDER BY lower(periodo) DESC;
 
 \echo ''
-\echo '--- [DEPOIS 2] Com idx_reserva_status_inicio: reservas CONCLUIDAS em janela de 4 dias ---'
+\echo '--- DEPOIS 2 (com idx_reserva_status_inicio) ---'
 EXPLAIN ANALYZE
 SELECT id, sala_id, usuario_id, periodo, qtd_participantes
 FROM reserva

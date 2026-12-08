@@ -40,7 +40,6 @@ for (let m = 7 * 60; m <= 23 * 60 + 30; m += 30) {
   HORARIOS.push(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`)
 }
 
-/** Seletor de usuário alimentado exclusivamente por `v_usuarios` */
 function SeletorUsuario({ usuarios, value, onChange }) {
   const [perfil, setPerfil] = useState(TODOS)
   const [busca, setBusca] = useState("")
@@ -106,15 +105,6 @@ function SeletorUsuario({ usuarios, value, onChange }) {
   )
 }
 
-/**
- * Formulário de criação de reserva -> chama `POST /reservas` (`criar_reserva(...)`).
- *
- * Regras importantes:
- *   - Nenhuma validação de regra de negócio é executada em JavaScript (capacidade,
- *     duração, horário já passado, conflito de horário ou qtd <= 0).
- *   - Os timestamps `inicio` e `fim` são montados com offset explícito `-03:00`
- *     (`YYYY-MM-DDTHH:MM:00-03:00`), nunca usando `.toISOString()` em UTC.
- */
 export function FormAgendamento({ prefill = {}, onDone }) {
   const { salas, usuarios, ator, notificarAlteracao } = useData()
   const ui = useUI()
@@ -147,13 +137,12 @@ export function FormAgendamento({ prefill = {}, onDone }) {
   async function enviar(e) {
     e.preventDefault()
 
-    // Checa apenas se sala e usuário foram selecionados para montar o JSON com inteiros.
     if (!formulario.sala_id || !formulario.usuario_id) {
       ui.toast("Selecione a sala e o usuário antes de enviar.", "erro")
       return
     }
 
-    // Offset explícito -03:00 (America/Sao_Paulo), evitando conversão em UTC (.toISOString).
+    // offset -03:00 (America/Sao_Paulo)
     const inicioComOffset = `${formulario.data}T${formulario.hora_inicio}:00-03:00`
     const fimComOffset = `${formulario.data}T${formulario.hora_fim}:00-03:00`
 
@@ -181,7 +170,6 @@ export function FormAgendamento({ prefill = {}, onDone }) {
         onDone()
       }
     } catch (erro) {
-      // Exibe diretamente a mensagem de erro devolvida pelo PostgreSQL (400 ou 409)
       ui.toast(erro.message, "erro")
     } finally {
       setEnviando(false)
@@ -266,7 +254,6 @@ export function FormAgendamento({ prefill = {}, onDone }) {
 
         <div className="grid gap-3 sm:grid-cols-[150px_1fr]">
           <Field label="Participantes">
-            {/* Input simples sem travas min/max: capacidade e qtd <= 0 são validadas pelo PostgreSQL */}
             <Input
               type="number"
               value={formulario.qtd_participantes}

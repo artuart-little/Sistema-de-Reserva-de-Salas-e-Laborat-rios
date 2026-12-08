@@ -65,9 +65,7 @@ function Carregando() {
   return <div className="h-24 animate-pulse rounded-lg bg-muted/60" />
 }
 
-// ---------------------------------------------------------------------------
-// Painel da Reserva (Detalhes + Funcionalidade 3: cancelar_reserva)
-// ---------------------------------------------------------------------------
+// Painel da reserva
 function PainelReserva({ reservaInicial }) {
   const { salaById, usuarioById, ator, notificarAlteracao } = useData()
   const ui = useUI()
@@ -89,8 +87,6 @@ function PainelReserva({ reservaInicial }) {
       return
     }
 
-    // Não valida motivo vazio nem permissão em JavaScript: envia direto ao PostgreSQL
-    // para que cancelar_reserva(...) retorne o RAISE EXCEPTION em português.
     setCancelando(true)
     try {
       const resultado = await api.cancelarReserva(reserva.reserva_id, {
@@ -201,9 +197,7 @@ function PainelReserva({ reservaInicial }) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Painel do Usuário (lê v_reservas_usuario)
-// ---------------------------------------------------------------------------
+// Painel do usuário
 function PainelUsuario({ id }) {
   const { usuarioById, ator, setAtorId, versao } = useData()
   const ui = useUI()
@@ -283,9 +277,7 @@ function PainelUsuario({ id }) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Painel da Sala (somente leitura sobre v_salas)
-// ---------------------------------------------------------------------------
+// Painel da sala
 function PainelSala({ id }) {
   const { salaById } = useData()
   const ui = useUI()

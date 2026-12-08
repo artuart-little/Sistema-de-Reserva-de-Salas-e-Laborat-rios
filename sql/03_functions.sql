@@ -1,14 +1,4 @@
--- =============================================================================
--- 03_functions.sql — Funções de Negócio (SECURITY DEFINER + Retorno Escalar)
--- Sistema de Reserva de Salas e Laboratórios (PostgreSQL 16)
--- =============================================================================
--- Todas as funções utilizam SECURITY DEFINER com SET search_path = public
--- para que a role restrita app_reservas opere sem acesso direto às tabelas base.
--- =============================================================================
-
--- -----------------------------------------------------------------------------
--- 1. criar_reserva(...) -> retorna o ID (INT) da reserva criada
--- -----------------------------------------------------------------------------
+-- 1. criar_reserva
 CREATE OR REPLACE FUNCTION criar_reserva(
     p_sala_id INT,
     p_usuario_id INT,
@@ -33,7 +23,6 @@ BEGIN
         RAISE EXCEPTION 'Período inválido: o horário de término deve ser posterior ao início.';
     END IF;
 
-    -- Validação pelo horário exato (NOW()), impedindo reservas em hora já passada.
     IF p_inicio < NOW() THEN
         RAISE EXCEPTION 'Não é permitido criar uma reserva em horário já passado.';
     END IF;
@@ -67,16 +56,14 @@ BEGIN
     RETURN v_reserva_id;
 
 EXCEPTION
-    -- Preserva o SQLSTATE 23P01 da constraint sem_conflito para HTTP 409 Conflict.
+    -- mantém o código 23P01 da constraint sem_conflito
     WHEN exclusion_violation THEN
         RAISE EXCEPTION 'Conflito de horário: a sala já possui uma reserva ativa nesse período.'
             USING ERRCODE = '23P01';
 END;
 $$;
 
--- -----------------------------------------------------------------------------
--- 2. cancelar_reserva(...) -> retorna o ID (INT) da reserva cancelada
--- -----------------------------------------------------------------------------
+-- 2. cancelar_reserva
 CREATE OR REPLACE FUNCTION cancelar_reserva(
     p_reserva_id INT,
     p_usuario_id INT,
@@ -127,7 +114,6 @@ BEGIN
         RAISE EXCEPTION 'Não é permitido cancelar uma reserva já concluída.';
     END IF;
 
-    -- Validação pelo horário exato: não cancela reserva que já começou ou passou.
     IF v_inicio_reserva <= NOW() THEN
         RAISE EXCEPTION 'Não é permitido cancelar uma reserva cujo horário já iniciou ou passou.';
     END IF;
@@ -146,10 +132,7 @@ BEGIN
 END;
 $$;
 
--- -----------------------------------------------------------------------------
--- 3. taxa_ocupacao(p_sala_id, p_mes) -> retorna percentual NUMERIC(5,2)
--- -----------------------------------------------------------------------------
--- Fórmula simples: (horas reservadas no mês / (dias do mês * 14 horas diárias)) * 100.
+-- 3. taxa_ocupacao
 CREATE OR REPLACE FUNCTION taxa_ocupacao(
     p_sala_id INT,
     p_mes DATE

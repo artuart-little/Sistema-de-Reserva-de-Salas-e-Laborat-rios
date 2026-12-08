@@ -1,14 +1,3 @@
-"""Camada de acesso ao PostgreSQL com SQL parametrizado puro (sem ORM).
-
-Regras desta camada:
-  - Nenhuma validação de regra de negócio é feita em Python.
-  - Nenhum comando acessa diretamente as 6 tabelas base (bloqueadas para app_reservas).
-  - Todas as leituras consultam VIEWs / MATERIALIZED VIEW e todas as escritas
-    chamam FUNCTIONs SECURITY DEFINER no PostgreSQL.
-  - Todas as operações usam `with obter_conexao() as conexao:` para commit/rollback
-    e fechamento limpos da conexão.
-"""
-
 from decimal import Decimal
 from typing import Optional
 
@@ -19,7 +8,6 @@ except ImportError:
 
 
 def normalizar_linha(linha: dict) -> dict:
-    """Converte valores Decimal (NUMERIC do PostgreSQL) para float p/ JSON."""
     resultado = {}
     for chave, valor in linha.items():
         if isinstance(valor, Decimal):
@@ -30,16 +18,9 @@ def normalizar_linha(linha: dict) -> dict:
 
 
 def normalizar_lista(linhas: list[dict]) -> list[dict]:
-    """Aplica `normalizar_linha` sobre uma lista de registros do cursor."""
-    lista_normalizada = []
-    for linha in linhas:
-        lista_normalizada.append(normalizar_linha(linha))
-    return lista_normalizada
+    return [normalizar_linha(linha) for linha in linhas]
 
 
-# -----------------------------------------------------------------------------
-# 4 Operações Principais do Enunciado
-# -----------------------------------------------------------------------------
 def listar_agenda_dia(
     data_reserva: str,
     sala_id: Optional[int] = None,
@@ -103,7 +84,6 @@ def cancelar_reserva(
     usuario_id: int,
     motivo: str,
 ) -> dict:
-    """Funcionalidade 3: cancela reserva chamando a função transacional cancelar_reserva(...)."""
     with obter_conexao() as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
@@ -136,11 +116,7 @@ def listar_ocupacao_mensal(mes_referencia: str) -> list[dict]:
     return normalizar_lista(linhas)
 
 
-# -----------------------------------------------------------------------------
-# Consultas Auxiliares Somente Leitura para UI/Dropdowns (100% sobre VIEWs)
-# -----------------------------------------------------------------------------
 def listar_salas() -> list[dict]:
-    """Lista salas e resumo de recursos a partir de v_salas."""
     with obter_conexao() as conexao:
         with conexao.cursor() as cursor:
             cursor.execute("SELECT * FROM v_salas ORDER BY codigo")
@@ -149,7 +125,6 @@ def listar_salas() -> list[dict]:
 
 
 def listar_usuarios() -> list[dict]:
-    """Lista usuários (sem e-mail) a partir de v_usuarios."""
     with obter_conexao() as conexao:
         with conexao.cursor() as cursor:
             cursor.execute("SELECT * FROM v_usuarios ORDER BY nome")
@@ -158,7 +133,6 @@ def listar_usuarios() -> list[dict]:
 
 
 def listar_reservas_usuario(usuario_id: int) -> list[dict]:
-    """Lista as 50 reservas mais recentes de um usuário a partir de v_reservas_usuario."""
     with obter_conexao() as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(

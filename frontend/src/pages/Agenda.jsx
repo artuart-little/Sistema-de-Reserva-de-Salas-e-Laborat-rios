@@ -70,7 +70,6 @@ export default function Agenda() {
     atualizarParam("sala", novaSala === "TODAS" ? null : novaSala)
   }
 
-  // Funcionalidade 1: consulta GET /agenda?data=YYYY-MM-DD[&sala_id=...] -> VIEW v_agenda_dia
   const {
     data: agendaBruta,
     loading: carregandoAgenda,
@@ -262,7 +261,6 @@ function SeletorDia({ dia, setDia }) {
   )
 }
 
-/** Cartão do usuário ativo — consulta GET /usuarios/{id}/reservas (v_reservas_usuario) */
 function SuaAgenda({ ator, agora, versao }) {
   const ui = useUI()
   const { data, loading } = useCarregar(
@@ -273,7 +271,6 @@ function SuaAgenda({ ator, agora, versao }) {
   if (!ator) return null
 
   const todas = comDatasReserva(data)
-  // Comparação pelo horário exato (inicio > agora), alinhada ao banco (NOW())
   const futurasAtivas = todas.filter((r) => r.status === "ATIVA" && r.inicio > agora)
   const recentes = todas.slice(0, 6)
   const infoPerfil = perfilInfo(ator.perfil)

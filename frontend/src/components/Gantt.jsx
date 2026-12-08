@@ -16,11 +16,6 @@ import {
 const COL_ESQ = 232
 const HORA_MIN = 64
 
-/**
- * Grade horária diária das salas alimentada por `v_agenda_dia`.
- * Clicar em uma barra abre os detalhes/cancelamento; clicar em um espaço livre
- * abre o formulário `criar_reserva` pré-preenchido com sala, data e horário.
- */
 export function Gantt({
   dia,
   reservas,
@@ -59,7 +54,7 @@ export function Gantt({
     return resultado
   }, [reservas, mostrarCanceladas])
 
-  // Faixa institucional 08:00–22:00 (14h úteis)
+  // Faixa de 08:00 a 22:00
   const h0 = 8
   const h1 = 22
   const span = h1 - h0

@@ -23,16 +23,10 @@ function deslocarMes(anoMes, delta) {
   return formatarAnoMes(data)
 }
 
-/**
- * Funcionalidade 4: Relatório de ocupação por sala no mês.
- * Consulta exclusivamente `GET /relatorios/ocupacao-mensal?mes=YYYY-MM`
- * apoiado na materialized view `mv_ocupacao_mensal`.
- */
 export default function OcupacaoMensal() {
   const { carregado, loading: carregandoBase, error: erroBase, refresh, versao } = useData()
   const ui = useUI()
 
-  // Padrão: mês anterior completo (cheio de histórico do seed) com atalho rápido p/ o mês atual
   const mesAtual = useMemo(() => formatarAnoMes(new Date()), [])
   const mesAnterior = useMemo(() => deslocarMes(mesAtual, -1), [mesAtual])
   const [mes, setMes] = useState(mesAnterior)
@@ -127,7 +121,6 @@ export default function OcupacaoMensal() {
         (horas reservadas no mês / dias do mês × 14h diárias).
       </Cabecalho>
 
-      {/* Nota discreta exigida sobre o funcionamento da Materialized View */}
       <Aviso className="mb-5">
         Estes números são lidos da materialized view <code>mv_ocupacao_mensal</code> (snapshot analítico pré-calculado).
         Após novas reservas ou cancelamentos, a atualização administrativa é feita no PostgreSQL via{" "}

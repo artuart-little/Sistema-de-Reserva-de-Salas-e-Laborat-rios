@@ -1,18 +1,4 @@
--- =============================================================================
--- 02_triggers.sql — 2 Triggers Obrigatórios (Regra de Negócio e Auditoria)
--- Sistema de Reserva de Salas e Laboratórios (PostgreSQL 16)
--- =============================================================================
---   1. trg_validar_reserva (BEFORE INSERT OR UPDATE):
---      Valida capacidade da sala e duração por reserva (30 minutos a 4 horas),
---      além de atualizar automaticamente atualizado_em em UPDATE.
---   2. trg_auditoria_reserva (AFTER INSERT OR UPDATE):
---      Registra em log_reserva toda inserção, atualização e cancelamento com
---      SESSION_USER (preservando app_reservas sob SECURITY DEFINER).
--- =============================================================================
-
--- -----------------------------------------------------------------------------
--- 1. Trigger de Regra de Negócio: fn_validar_regra_reserva()
--- -----------------------------------------------------------------------------
+-- 1. Trigger de validação (capacidade e duração)
 CREATE OR REPLACE FUNCTION fn_validar_regra_reserva()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -24,13 +10,11 @@ BEGIN
     IF TG_OP = 'UPDATE' THEN
         NEW.atualizado_em := NOW();
 
-        -- Ao cancelar ou concluir uma reserva, não repete as validações de criação.
         IF NEW.status IN ('CANCELADA', 'CONCLUIDA') THEN
             RETURN NEW;
         END IF;
     END IF;
 
-    -- 1) Valida existência e capacidade máxima da sala.
     SELECT s.capacidade
     INTO v_capacidade_sala
     FROM sala s
@@ -45,7 +29,6 @@ BEGIN
             NEW.qtd_participantes, v_capacidade_sala;
     END IF;
 
-    -- 2) Valida duração mínima (30 minutos) e máxima (4 horas) por reserva.
     v_duracao := upper(NEW.periodo) - lower(NEW.periodo);
 
     IF v_duracao < INTERVAL '30 minutes' OR v_duracao > INTERVAL '4 hours' THEN
@@ -61,9 +44,7 @@ CREATE TRIGGER trg_validar_reserva
     FOR EACH ROW
     EXECUTE FUNCTION fn_validar_regra_reserva();
 
--- -----------------------------------------------------------------------------
--- 2. Trigger de Auditoria: fn_auditar_reserva()
--- -----------------------------------------------------------------------------
+-- 2. Trigger de auditoria
 CREATE OR REPLACE FUNCTION fn_auditar_reserva()
 RETURNS TRIGGER
 LANGUAGE plpgsql

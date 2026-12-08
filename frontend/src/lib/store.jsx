@@ -22,11 +22,6 @@ function gravarLocal(chave, valor) {
   }
 }
 
-/**
- * Carrega apenas os catálogos leves (`v_salas` e `v_usuarios`)
- * para popular dropdowns e mantém um contador `versao` para que cada página
- * consulte sob demanda apenas o recorte filtrado no PostgreSQL (dia/mês/usuário).
- */
 export function DataProvider({ children }) {
   const [salasBrutas, setSalasBrutas] = useState([])
   const [usuariosBrutos, setUsuariosBrutos] = useState([])
@@ -104,7 +99,6 @@ export function useAgora(ms = 30_000) {
   return agora
 }
 
-/** Executa uma chamada assíncrona sob demanda e recarrega quando `deps` mudam */
 export function useCarregar(fn, deps) {
   const [estado, setEstado] = useState({ data: null, loading: true, error: null })
   const fnRef = useRef(fn)

@@ -1,21 +1,12 @@
--- =============================================================================
--- 01_schema.sql — Extensões, Tipos, Tabelas e Integridade Declarativa (3FN)
--- Sistema de Reserva de Salas e Laboratórios (PostgreSQL 16)
--- =============================================================================
-
 SET client_encoding = 'UTF8';
 
 ALTER DATABASE sistema_reservas SET timezone TO 'America/Sao_Paulo';
 SET TIME ZONE 'America/Sao_Paulo';
 
--- -----------------------------------------------------------------------------
--- 1. Extensão obrigatória para combinar "=" (sala_id) e "&&" (periodo) no GiST
--- -----------------------------------------------------------------------------
+-- 1. Extensão
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
--- -----------------------------------------------------------------------------
--- 2. Tipos Personalizados (ENUM e DOMAIN)
--- -----------------------------------------------------------------------------
+-- 2. Tipos
 CREATE TYPE tipo_sala AS ENUM (
     'SALA_AULA',
     'LABORATORIO',
@@ -36,13 +27,10 @@ CREATE TYPE status_reserva AS ENUM (
     'CONCLUIDA'
 );
 
--- DOMAIN encapsula VARCHAR(180) com validação centralizada de formato de e-mail.
 CREATE DOMAIN email_valido AS VARCHAR(180)
     CONSTRAINT ck_formato_email CHECK (VALUE ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
--- -----------------------------------------------------------------------------
--- 3. Tabela: usuario
--- -----------------------------------------------------------------------------
+-- 3. Tabelas
 CREATE TABLE usuario (
     id SERIAL CONSTRAINT pk_usuario PRIMARY KEY,
     nome VARCHAR(120) NOT NULL,
@@ -52,9 +40,6 @@ CREATE TABLE usuario (
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- -----------------------------------------------------------------------------
--- 4. Tabela: sala
--- -----------------------------------------------------------------------------
 CREATE TABLE sala (
     id SERIAL CONSTRAINT pk_sala PRIMARY KEY,
     codigo VARCHAR(20) NOT NULL CONSTRAINT uq_sala_codigo UNIQUE,
@@ -64,18 +49,12 @@ CREATE TABLE sala (
     capacidade INT NOT NULL CONSTRAINT ck_sala_capacidade_positiva CHECK (capacidade > 0)
 );
 
--- -----------------------------------------------------------------------------
--- 5. Tabela: recurso
--- -----------------------------------------------------------------------------
 CREATE TABLE recurso (
     id SERIAL CONSTRAINT pk_recurso PRIMARY KEY,
     nome VARCHAR(80) NOT NULL CONSTRAINT uq_recurso_nome UNIQUE,
     descricao VARCHAR(200) NOT NULL
 );
 
--- -----------------------------------------------------------------------------
--- 6. Tabela associativa N:M: sala_recurso
--- -----------------------------------------------------------------------------
 CREATE TABLE sala_recurso (
     sala_id INT NOT NULL,
     recurso_id INT NOT NULL,
@@ -83,21 +62,14 @@ CREATE TABLE sala_recurso (
         CONSTRAINT ck_sala_recurso_qtd_positiva CHECK (quantidade > 0),
 
     CONSTRAINT pk_sala_recurso PRIMARY KEY (sala_id, recurso_id),
-
-    -- ON DELETE CASCADE: o inventário da sala perde o sentido se a sala for removida.
     CONSTRAINT fk_sala_recurso_sala FOREIGN KEY (sala_id)
         REFERENCES sala (id)
         ON DELETE CASCADE,
-
-    -- ON DELETE RESTRICT: impede apagar um recurso que ainda esteja alocado em salas.
     CONSTRAINT fk_sala_recurso_recurso FOREIGN KEY (recurso_id)
         REFERENCES recurso (id)
         ON DELETE RESTRICT
 );
 
--- -----------------------------------------------------------------------------
--- 7. Tabela principal transacional: reserva
--- -----------------------------------------------------------------------------
 CREATE TABLE reserva (
     id SERIAL CONSTRAINT pk_reserva PRIMARY KEY,
     sala_id INT NOT NULL,
@@ -111,39 +83,28 @@ CREATE TABLE reserva (
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    -- ON DELETE RESTRICT: preserva o histórico de reservas e relatórios da sala.
     CONSTRAINT fk_reserva_sala FOREIGN KEY (sala_id)
         REFERENCES sala (id)
         ON DELETE RESTRICT,
-
-    -- ON DELETE RESTRICT: preserva a rastreabilidade de quem fez cada reserva.
     CONSTRAINT fk_reserva_usuario FOREIGN KEY (usuario_id)
         REFERENCES usuario (id)
         ON DELETE RESTRICT,
-
-    -- Intervalo válido: não vazio e com horários de início e fim definidos.
     CONSTRAINT ck_reserva_periodo_valido CHECK (
         NOT isempty(periodo)
         AND lower(periodo) IS NOT NULL
         AND upper(periodo) IS NOT NULL
     ),
-
-    -- Exige motivo preenchido quando a reserva for cancelada.
     CONSTRAINT ck_reserva_motivo_cancelamento CHECK (
         status <> 'CANCELADA'
         OR (motivo_cancelamento IS NOT NULL AND length(trim(motivo_cancelamento)) > 0)
     )
 );
 
--- Prevenção declarativa e atômica de sobreposição de horários na mesma sala.
--- WHERE (status = 'ATIVA') libera o horário para novo agendamento após cancelamento.
+-- impede sobreposição de horários ativos na mesma sala
 ALTER TABLE reserva ADD CONSTRAINT sem_conflito
     EXCLUDE USING gist (sala_id WITH =, periodo WITH &&)
     WHERE (status = 'ATIVA');
 
--- -----------------------------------------------------------------------------
--- 8. Tabela de auditoria: log_reserva
--- -----------------------------------------------------------------------------
 CREATE TABLE log_reserva (
     id SERIAL CONSTRAINT pk_log_reserva PRIMARY KEY,
     reserva_id INT,
@@ -153,11 +114,9 @@ CREATE TABLE log_reserva (
         ),
     status_anterior status_reserva,
     status_novo status_reserva NOT NULL,
-    -- SESSION_USER preserva a role conectada (app_reservas) mesmo sob SECURITY DEFINER.
     executado_por VARCHAR(63) NOT NULL DEFAULT SESSION_USER,
     ocorrido_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    -- ON DELETE SET NULL: mantém o registro de auditoria mesmo se a reserva for expurgada.
     CONSTRAINT fk_log_reserva FOREIGN KEY (reserva_id)
         REFERENCES reserva (id)
         ON DELETE SET NULL
