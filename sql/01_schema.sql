@@ -100,7 +100,6 @@ CREATE TABLE reserva (
     )
 );
 
--- impede sobreposição de horários ativos na mesma sala
 ALTER TABLE reserva ADD CONSTRAINT sem_conflito
     EXCLUDE USING gist (sala_id WITH =, periodo WITH &&)
     WHERE (status = 'ATIVA');
